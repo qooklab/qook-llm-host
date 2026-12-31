@@ -95,7 +95,7 @@ func promptSize(ctx context.Context, m []Message) (int, error) {
 }
 
 // Drop whole oldest pairs, leaving room for a response and template differences.
-func fit(m []Message, limit int, count func([]Message) (int, error)) (int, int, error) {
+func fit(m []Message, limit, maxOutput int, count func([]Message) (int, error)) (int, int, error) {
 	const margin = 32
 	n, e := count(m)
 	if e != nil {
@@ -103,7 +103,7 @@ func fit(m []Message, limit int, count func([]Message) (int, error)) (int, int, 
 	}
 	reserve := min(2048, limit/4)
 	if n <= limit-margin-reserve {
-		return 0, min(2048, limit-margin-n), nil
+		return 0, min(maxOutput, limit-margin-n), nil
 	}
 	lo, hi := 0, len(m)/2
 	for lo < hi {
@@ -122,5 +122,5 @@ func fit(m []Message, limit int, count func([]Message) (int, error)) (int, int, 
 	if e != nil {
 		return 0, 0, e
 	}
-	return lo, min(2048, limit-margin-n), nil
+	return lo, min(maxOutput, limit-margin-n), nil
 }

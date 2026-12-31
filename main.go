@@ -338,7 +338,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 			state = "준비"
 			event(fmt.Sprintf("%s · %.2fs", result, time.Since(now).Seconds()))
 		}()
-		skip, maxOut, e := fit(msgs, cfg.Context, func(m []Message) (int, error) { return promptSize(ctx, m) })
+		maxOutput := 2048
+		if r.URL.Query().Get("full") == "1" {
+			maxOutput = cfg.Context
+		}
+		skip, maxOut, e := fit(msgs, cfg.Context, maxOutput, func(m []Message) (int, error) { return promptSize(ctx, m) })
 		if e != nil {
 			w.WriteHeader(502)
 			return

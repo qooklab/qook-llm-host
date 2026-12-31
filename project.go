@@ -290,16 +290,15 @@ func writeSource(root *os.Root, f change) error {
 	if e := root.MkdirAll(dir, 0755); e != nil {
 		return e
 	}
-	tmp := path.Join(dir, ".qook-"+random())
-	mode := fs.FileMode(0644)
-	if f.Version != "" {
-		s, e := root.Stat(f.Path)
-		if e != nil {
-			return e
-		}
-		mode = s.Mode().Perm()
+	if f.Version == "" {
+		return createSource(root, f)
 	}
-	w, e := root.OpenFile(tmp, os.O_WRONLY|os.O_EXCL|os.O_CREATE, mode)
+	s, e := root.Stat(f.Path)
+	if e != nil {
+		return e
+	}
+	tmp := path.Join(dir, ".qook-"+random())
+	w, e := root.OpenFile(tmp, os.O_WRONLY|os.O_EXCL|os.O_CREATE, s.Mode().Perm())
 	if e != nil {
 		return e
 	}
@@ -315,10 +314,24 @@ func writeSource(root *os.Root, f change) error {
 	if e = checkSource(root, f); e != nil {
 		return e
 	}
-	if f.Version == "" {
-		return root.Link(tmp, f.Path)
-	}
 	return root.Rename(tmp, f.Path)
+}
+
+// O_EXCL never replaces an existing file and, unlike a hard link, also works
+// on exFAT and FAT32 drives.
+func createSource(root *os.Root, f change) error {
+	w, e := root.OpenFile(f.Path, os.O_WRONLY|os.O_EXCL|os.O_CREATE, 0644)
+	if e != nil {
+		return e
+	}
+	_, e = w.WriteString(f.Text)
+	if closed := w.Close(); e == nil {
+		e = closed
+	}
+	if e != nil {
+		root.Remove(f.Path)
+	}
+	return e
 }
 
 type limitedOutput struct {

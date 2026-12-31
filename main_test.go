@@ -56,12 +56,12 @@ func TestDevices(t *testing.T) {
 
 func TestBudget(t *testing.T) {
 	for _, v := range []struct{ messages, skip int }{{11, 0}, {15, 2}, {1, 0}} {
-		n, b, e := fit(make([]Message, v.messages), 8192, func(m []Message) (int, error) { return len(m) * 550, nil })
+		n, b, e := fit(make([]Message, v.messages), 8192, 2048, func(m []Message) (int, error) { return len(m) * 550, nil })
 		if n != v.skip || b != 2048 || e != nil {
 			t.Fatal(n, b, e)
 		}
 	}
-	_, b, _ := fit(make([]Message, 1), 2048, func(m []Message) (int, error) { return 2040, nil })
+	_, b, _ := fit(make([]Message, 1), 2048, 2048, func(m []Message) (int, error) { return 2040, nil })
 	if b >= 64 {
 		t.Fatal("oversize")
 	}
