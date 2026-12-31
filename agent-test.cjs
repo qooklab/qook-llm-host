@@ -1,0 +1,46 @@
+const {chromium}=require('./.tools/web-test/node_modules/playwright-core')
+const assert=require('node:assert/strict')
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome',headless:true})
+ try{
+ const p=await b.newPage()
+ p.setDefaultTimeout(9000)
+ p.on('pageerror',e=>console.error(e))
+ await p.goto('http://127.0.0.1:17831/')
+ await p.click('#lang');await p.reload()
+ await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('Ready'))
+ assert.equal(await p.locator('html').getAttribute('lang'),'en')
+ for(let i=0;i<6;i++){
+ await p.locator('nav button').nth(i).click()
+ console.log(i,(await p.locator('section:visible').innerText()).split('\n').filter(l=>/[가-힣]/.test(l)).slice(0,8))
+ }
+ for(const width of [320,390,768,1280]){
+ await p.setViewportSize({width,height:800})
+ console.log(width,await p.evaluate(()=>[document.documentElement.scrollWidth,document.querySelector('nav').scrollWidth-document.querySelector('nav').clientWidth]))
+ }
+ // Exercise browser file handles with an isolated directory in a temporary profile.
+ await p.evaluate(()=>{window.showDirectoryPicker=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('test',{create:true})})
+ await p.click('#folder')
+ await p.fill('#filename','../foo.py');await p.fill('#draft','hi');await p.click('#writeCode')
+ assert.match(await p.innerText('#agentStatus'),/filename/)
+ await p.fill('#filename','hello.py');await p.fill('#draft','')
+ await p.fill('#task','Write only a Python function named double(n) returning n * 2.')
+ await p.click('#generate')
+ await p.waitForFunction(()=>document.querySelector('#cancelGen').hidden,null,{timeout:90000})
+ console.log(await p.innerText('#agentStatus'),await p.inputValue('#draft'))
+ assert.match(await p.inputValue('#draft'),/def double/)
+ p.on('dialog',d=>d.accept())
+ await p.click('#writeCode')
+ await p.waitForSelector('#files button')
+ await p.click('#fresh');await p.click('#files button');await p.waitForSelector('#original')
+ assert.match(await p.inputValue('#original'),/def double/)
+ await p.fill('#draft','print(42)');await p.click('#writeCode')
+ await p.waitForFunction(()=>document.querySelector('#original').value==='print(42)')
+ await p.evaluate(async()=>{const d=await window.showDirectoryPicker();const h=await d.getFileHandle('hello.py');const w=await h.createWritable();await w.write('# external');await w.close()})
+ await p.fill('#draft','test');await p.click('#writeCode')
+ await p.waitForFunction(()=>document.querySelector('#agentStatus').textContent.includes('changed'))
+ await p.click('#lang')
+ assert.equal(await p.inputValue('#draft'),'test')
+ console.log('Create, read, edit, conflict detection, locale passed')
+ }finally{await b.close()}
+})()

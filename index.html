@@ -284,13 +284,38 @@ textarea#q{resize:none;min-height:44px;height:50px;padding:9px 5px}form{padding-
 
 :root[data-night] .go:hover{color:var(--paper)}
 button:disabled,select:disabled{opacity:1;color:var(--muted);background:var(--subtle)}
+
+#lang{font-weight:600;color:var(--ink)}
+#mini,#mini span{display:flex;align-items:center;gap:5px;font-size:12px;font-variant-numeric:tabular-nums}
+#mini{justify-content:space-between;gap:4px;flex-wrap:wrap}
+#mini i{display:block;width:19px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--tone) var(--fill,0%),var(--line) 0);mask:radial-gradient(closest-side,transparent 61%,black 65%)}
+#mini b{font-weight:600}
+#agent .row{margin:12px 0}#agent h2{margin-right:auto}#agent p{font-size:14px}
+#agent label{display:block;margin:14px 0;font-size:14px}
+#agent textarea,#filename{display:block;width:100%;border-radius:10px;padding:10px;margin:5px 0;font-size:16px}
+#agent textarea{resize:vertical}
+#files{max-height:160px;overflow:auto;border-block:1px solid var(--line);padding:8px 0}
+#files button{border:0;border-radius:6px;display:block;width:100%;text-align:left;font-family:var(--mono);padding:7px}
+#files button:hover{background:var(--subtle)}
+.editors{display:flex;gap:10px}.editors label{flex:1;min-width:0}
+.editors textarea{min-height:230px;white-space:pre;font:14px/1.5 var(--mono)!important;tab-size:4}
+#agentStatus{color:var(--ink)}
+.bar{column-gap:16px}.bar nav{gap:16px}
+@media(max-width:1100px){.bar #conn{display:none}.bar #lang{margin-left:auto}.bar #night{margin-left:0}}
+@media(max-width:1023px){.stats{display:flex;gap:2px 12px}.stats #state{max-width:100%}#mini{gap:14px}.history{max-height:26dvh;overflow:auto}}
+@media(max-width:800px){.bar{gap:2px 10px}.bar nav{order:5;flex-basis:100%;justify-content:space-between;gap:4px}.bar nav button{white-space:nowrap;font-size:clamp(11px,3.2vw,14px)}.bar .brand{width:auto}.bar .hosted{margin:0}.editors{display:block}.stats{width:100%;justify-content:space-between}#mini{width:100%}.stats #total{font-size:11px}.bar #lang{font-size:12px}}
+@media(max-width:370px){.bar .hosted{font-size:8px}.bar{padding-inline:8px;column-gap:6px}.bar nav{overflow-x:auto;gap:9px}#mini{gap:3px}}
+@media(max-height:560px){.stats{display:flex}.stats #total,.stats #state{display:none}.history{max-height:25dvh}}
+main:has(#chat:not([hidden]) #intro:not([hidden])) #mini{display:none}
+#agent #originalLabel[hidden]{display:none}
+@media(max-width:800px){#mini{justify-content:flex-start;gap:16px}.bar nav{scrollbar-width:thin}}
 </style>
-<header class="bar"><div class="brand">qook<i></i><span>LLM</span></div><span class="hosted">LOCAL HOSTED</span><nav><button class="on">채팅</button><button>모델 비교</button><button>모델 안내</button><button>설정</button><button>로그</button></nav>
-<button class="spacer" id="conn"><span class="dots"><i style="background:#2a5bd7"></i><i style="background:#b96a12"></i><i style="background:#6f4bc4"></i><i style="background:#0b7a63"></i></span><span id="status"></span></button><button id="night">◐ Dark</button><button id="exit">종료</button></header>
+<header class="bar"><div class="brand">qook<i></i><span>LLM</span></div><span class="hosted">LOCAL HOSTED</span><nav><button class="on">채팅</button><button>모델 비교</button><button>모델 안내</button><button>설정</button><button>로그</button><button>Code Agent</button></nav>
+<button class="spacer" id="conn"><span class="dots"><i style="background:#2a5bd7"></i><i style="background:#b96a12"></i><i style="background:#6f4bc4"></i><i style="background:#0b7a63"></i></span><span id="status"></span></button><button id="lang" aria-label="English / 한국어">EN</button><button id="night">◐ Dark</button><button id="exit">종료</button></header>
 <main><aside class="history"><div class="histhead"><strong>지난 대화 <small id="num"></small></strong><button id="clear">＋ 새 대화</button></div>
 <select id="threads" aria-label="대화 기록"></select><input type="search" id="search" placeholder="지난 대화 검색" hidden><div id="items"></div>
 <div class="prefs"><label><input id="remember" type="checkbox" checked> 자동 저장</label><button id="forget">삭제</button></div>
-<div class="stats"><small id="state">연결 중</small><small id="total">대화 누적 0 토큰</small><small id="gpu">GPU 측정 중</small></div></aside>
+<div class="stats"><small id="state">연결 중</small><small id="total">대화 누적 0 토큰</small><div id="mini"><span id="utilMini" style="--tone:#3772d6"><i></i>GPU <b>—</b></span><span id="videoMini" style="--tone:#9671d9"><i></i>VRAM <b>—</b></span><span id="ramMini" style="--tone:#219483"><i></i>RAM <b>—</b></span></div><small hidden id="gpu">GPU 측정 중</small></div></aside>
 <section id="chat"><div class="intro" id="intro"><div class="eyebrow">현재 모델 <span id="engine"></span></div>
 <h1 id="modelName">연결 중</h1><p id="modelInfo"></p>
 <div class="machine"><h3>시스템 사용량</h3><small id="deviceName"></small></div><div class="meters"><div><div class="dial" style="--tone:#3772d6" id="utilDial"><strong>—</strong></div><b>GPU 사용률</b><small id="utilValue">측정 중</small></div><div><div class="dial" style="--tone:#9671d9" id="videoDial"><strong>—</strong></div><b>그래픽 메모리</b><small id="videoValue">측정 중</small></div><div><div class="dial" style="--tone:#219483" id="ramDial"><strong>—</strong></div><b>시스템 RAM</b><small id="ramValue">측정 중</small></div></div><p class="caption">다른 앱을 포함한 이 기기 전체 사용량입니다.</p></div></section>
@@ -302,7 +327,18 @@ button:disabled,select:disabled{opacity:1;color:var(--muted);background:var(--su
 <details id="more"><summary>추가할 수 있는 모델</summary><p>모델 배포 페이지에서 사용 조건을 확인하세요. 호환되는 단일 GGUF 파일을 models 폴더에 넣으면 목록에 나타납니다. 링크를 열 때만 인터넷이 필요합니다.</p><div id="ideas"></div></details>
 </section><section hidden><h2>추론 설정</h2><p>GPU를 자동 감지하고 사용할 수 없으면 CPU로 실행합니다. 문맥 길이를 바꾸면 엔진이 재시작됩니다.</p><label>문맥 길이<select id="ctx"><option>1024</option><option>2048</option><option>4096</option><option>8192</option></select></label><label>Temperature · 낮을수록 답변이 일정해집니다<br><input id="temp" type="number" min="0" max="2" step=".1"></label><button id="save" class="go">저장 및 적용</button><h3>음성</h3><p>마이크 버튼으로 한국어를 최대 60초 녹음합니다. 앱이 실행되는 PC의 Whisper가 음성을 텍스트로 바꿉니다. 외부 음성 서비스는 사용하지 않습니다. 답변 읽기는 브라우저의 로컬 한국어 음성이 필요합니다. 같은 버튼을 다시 누르면 멈춥니다.</p><h3>이전 주소의 대화 가져오기</h3><label>QOOK 백업 파일 선택<input type="file" accept=".json" id="importHistory"></label></section>
 <section hidden><h2>최근 실행 기록</h2><p>질문과 답변은 기록하지 않습니다. 최근 200건까지 메모리에 보관합니다.</p><pre id="logs"></pre></section>
-<div role="status" id="notice"></div><form><button type="button" id="quick">모델 선택</button><input hidden type="file" id="file"><button type="button" id="mic" aria-label="음성 입력" disabled></button><button type="button" id="attach" aria-label="파일 첨부" title="UTF-8 텍스트 · 32 KiB 이하"><svg aria-label="파일 첨부" viewBox="0 0 24 24"><path d="M21 11 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button><small>Enter 전송 · Shift + Enter 줄바꿈</small><textarea id="q" rows="2" aria-label="질문" placeholder="메시지를 입력하세요"></textarea><button class="go" id="send" disabled>보내기 ↑</button></form><small class="foot">로컬에서 실행됩니다. 중요한 답변은 다시 확인하세요.</small></main>
+<section hidden id="agent">
+<div class="row"><h2>Code Agent</h2><button id="folder" class="go">폴더 선택</button><button id="release" disabled>연결 해제</button></div>
+<p>이 브라우저에서 선택한 폴더만 사용합니다. 요청과 열린 파일은 모델 서버로 전송됩니다. 비밀 정보는 제외하세요.</p>
+<div id="workspace" hidden>
+<div class="row"><button id="up">↑</button><strong id="cwd"></strong><button id="refresh">새로고침</button><button id="fresh">＋ 새 파일</button></div>
+<div id="files"></div>
+<label>파일 이름<input id="filename" placeholder="main.py" autocomplete="off"></label>
+<label>작업 요청<textarea id="task" rows="3" placeholder="예: 입력값 검사를 추가해 줘"></textarea></label>
+<div class="row"><button class="go" id="generate">수정안 생성</button><button id="cancelGen" hidden>중지</button><small id="agentModel"></small><button id="agentPick">모델 선택</button></div>
+<div class="editors"><label id="originalLabel">원본<textarea id="original" readonly></textarea></label><label>저장할 코드<textarea id="draft" spellcheck="false"></textarea></label></div>
+<div class="row"><button class="go" id="writeCode">검토 후 저장</button><button id="undoCode">수정안 취소</button><small>UTF-8 · 32 KiB</small></div></div>
+<p role="status" id="agentStatus"></p></section><div role="status" id="notice"></div><form><button type="button" id="quick">모델 선택</button><input hidden type="file" id="file"><button type="button" id="mic" aria-label="음성 입력" disabled></button><button type="button" id="attach" aria-label="파일 첨부" title="UTF-8 텍스트 · 32 KiB 이하"><svg aria-label="파일 첨부" viewBox="0 0 24 24"><path d="M21 11 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg></button><small>Enter 전송 · Shift + Enter 줄바꿈</small><textarea id="q" rows="2" aria-label="질문" placeholder="메시지를 입력하세요"></textarea><button class="go" id="send" disabled>보내기 ↑</button></form><small class="foot">로컬에서 실행됩니다. 중요한 답변은 다시 확인하세요.</small></main>
 <script>
 const themeBtn=document.getElementById('night')
 function theme(dark){
@@ -315,15 +351,16 @@ themeBtn.onclick=()=>{const dark=!document.documentElement.hasAttribute('data-ni
 </script>
 <script>
 const $=id=>document.getElementById(id),form=document.querySelector('form'),tabs=[...document.querySelectorAll('.bar nav button')]
+let agentBusy=false,returnAgent=false
 let data,active,prev='',timer,closed=false
 const note=s=>$('notice').textContent=s
 const sessionToken='__TOKEN__'
 async function api(path,body,signal){
  const r=await fetch('/api/'+path,{headers:{'X-Qook':sessionToken,'Content-Type':'application/json'},method:body?'POST':'GET',body:JSON.stringify(body),signal})
- if(!r.ok)throw Error(({413:'질문이나 첨부가 너무 깁니다. 내용을 줄이거나 문맥을 늘리세요.',400:'입력이나 대화 길이를 확인하세요. 새 대화로 다시 시도하세요.',409:'작업이 끝난 후 다시 시도하세요.',403:'페이지를 새로고침하세요.'})[r.status]||'요청 실패 '+r.status)
+ if(!r.ok)throw Error(tr(({413:'질문이나 첨부가 너무 깁니다. 내용을 줄이거나 문맥을 늘리세요.',400:'입력이나 대화 길이를 확인하세요. 새 대화로 다시 시도하세요.',409:'작업이 끝난 후 다시 시도하세요.',403:'페이지를 새로고침하세요.'})[r.status]||'요청 실패 '+r.status))
  return r
 }
-tabs.forEach((b,i)=>b.onclick=()=>{tabs.forEach((x,j)=>x.classList.toggle('on',i===j));document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j);form.hidden=document.querySelector(".foot").hidden=i!==0})
+tabs.forEach((b,i)=>b.onclick=()=>{if(i!==2)returnAgent=false;tabs.forEach((x,j)=>x.classList.toggle('on',i===j));document.querySelectorAll('section').forEach((s,j)=>s.hidden=i!==j);form.hidden=document.querySelector(".foot").hidden=i!==0})
 async function sync(){
  if(closed)return
  try{
@@ -336,6 +373,7 @@ async function sync(){
  $('state').title=$('state').textContent
  const shortName=catalog.find(m=>m.pattern.test(c.Model))?.name||c.Model||'모델 미선택'
  const info=catalog.find(m=>m.pattern.test(c.Model))
+ $('agentModel').textContent=shortName+' · '+d.state
  $('modelName').textContent=shortName
  $('engine').textContent=d.state+' · '+(d.device||'—').split(' · ')[0]
  $('modelInfo').textContent=info?[info.by,info.country,info.level].join('  ·  '):'모델 안내에서 모델을 선택하세요.'
@@ -344,6 +382,10 @@ async function sync(){
   const el=$(id+'Dial'),n=Number.isFinite(value)?Math.round(value):null
   el.style.setProperty('--fill',(n??0)+'%')
   el.firstElementChild.textContent=n===null?'—':n+'%'
+  const mini=$(id+'Mini')
+  mini.style.setProperty('--fill',(n??0)+'%')
+  mini.querySelector('b').textContent=el.firstElementChild.textContent
+  mini.title=n===null?'N/A':tr(sub)
   $(id+'Value').textContent=n===null?'측정 불가':sub
  }
  dial('util',g?.Percent,'장치 전체')
@@ -351,9 +393,9 @@ async function sync(){
   dial(id,100*used/total,(used/1024).toFixed(1)+' / '+(total/1024).toFixed(1)+' GiB')
  }
  $('state').textContent='● '+d.state+' · '+shortName+' · '+(d.device||'—').split(' · ')[0]+' · '+c.Context
- const busy=['로딩','생성 중'].includes(d.state)||!!active
- if(!voiceBusy){$('mic').disabled=!d.voice||busy;$('mic').title=d.voice?'오프라인 한국어 받아쓰기':'Whisper 설치 필요'}
- $('send').disabled=voiceBusy||!active&&d.state!=='준비';$('clear').disabled=$('exit').disabled=busy
+ const busy=['로딩','생성 중'].includes(d.state)||!!active||agentBusy
+ if(!voiceBusy){$('mic').disabled=!d.voice||busy;$('mic').title=tr(d.voice?'오프라인 한국어 받아쓰기':'Whisper 설치 필요')}
+ $('send').disabled=voiceBusy||agentBusy||!active&&d.state!=='준비';$('clear').disabled=$('exit').disabled=busy
  $('load').disabled=busy||!d.models.length;$('save').disabled=busy||!c.Model
  if(JSON.stringify(d.models)!==JSON.stringify(data?.models))$('model').replaceChildren(...d.models.map(m=>new Option(m,m)))
  if(prev!==JSON.stringify(c)){prev=JSON.stringify(c);$('ctx').value=c.Context;$('temp').value=c.Temperature;if(c.Model)$('model').value=c.Model}
@@ -372,11 +414,11 @@ async function apply(change){
  if(change)c.Model=$('model').value
  else{if(!$('temp').value||!$('temp').reportValidity())return;c.Context=+$('ctx').value;c.Temperature=+$('temp').value}
  const reset=change||c.Context!==data.config.Context
- if(reset&&!confirm('설정을 적용할까요? 모델을 불러오면 새 대화를 시작합니다. 저장한 대화는 기록에서 다시 열 수 있습니다.'))return
- try{await api('load',c);if(change)tabs[0].click();clearChat();await sync();if(!reset)note('저장했습니다.')}catch(e){note(e.message)}
+ if(reset&&!confirm(tr('설정을 적용할까요? 모델을 불러오면 새 대화를 시작합니다. 저장한 대화는 기록에서 다시 열 수 있습니다.')))return
+ try{await api('load',c);if(change)tabs[returnAgent?5:0].click();clearChat();await sync();if(!reset)note('저장했습니다.')}catch(e){note(e.message)}
 }
 $('load').onclick=()=>apply(true);$('save').onclick=()=>apply(false)
-$('exit').onclick=async()=>{if(confirm('로컬 서버와 모델을 종료할까요?')){try{await api('shutdown',{})}catch{}closed=true;clearInterval(timer);document.body.textContent='종료 요청을 보냈습니다. 이 창을 닫아 주세요.'}}
+$('exit').onclick=async()=>{if(confirm(tr('로컬 서버와 모델을 종료할까요?'))){try{await api('shutdown',{})}catch{}closed=true;clearInterval(timer);document.body.textContent='종료 요청을 보냈습니다. 이 창을 닫아 주세요.'}}
 function bubble(s,cls=''){const m=document.createElement('div');m.className='msg '+cls;m.textContent=s;$('chat').append(m);$('chat').scrollTop=$('chat').scrollHeight;return m}
 $('q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!active&&!$('send').disabled)form.requestSubmit()}}
 

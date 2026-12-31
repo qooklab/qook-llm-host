@@ -27,6 +27,12 @@ var page string
 //go:embed chat.js
 var chatScript string
 
+//go:embed language.js
+var languageScript string
+
+//go:embed agent.js
+var agentScript string
+
 const addr = "127.0.0.1:17831"
 
 type Config struct {
@@ -374,7 +380,7 @@ func main() {
 		serveExport()
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", chatScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript, 1)
 	exe, _ := os.Executable()
 	if os.Chdir(filepath.Dir(exe)) != nil {
 		startupError("실행 파일 폴더를 열 수 없습니다.")

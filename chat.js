@@ -65,7 +65,7 @@ function restore(id){
 }
 $('threads').onchange=e=>{if(e.target.value)restore(e.target.value);else blank()}
 $('forget').onclick=async()=>{
- if(active||!confirm('현재 대화를 브라우저 기록과 화면에서 삭제할까요?'))return
+ if(active||!confirm(tr('현재 대화를 브라우저 기록과 화면에서 삭제할까요?')))return
  if(db)await request(store('readwrite').delete(thread))
  $('clear').click();await listHistory()
 }
@@ -261,7 +261,7 @@ function wav(samples){
 }
 function micIdle(){
  voiceBusy=false;recorder=null;clearTimeout(voiceTimer)
- $('mic').disabled=!data?.voice;$('mic').textContent='';$('mic').setAttribute('aria-label','음성 입력');$('mic').classList.remove('live')
+ $('mic').disabled=!data?.voice;$('mic').textContent='';$('mic').setAttribute('aria-label',tr('음성 입력'));$('mic').classList.remove('live')
  $('send').disabled=data?.state!=='준비'
 }
 async function transcribe(chunks){
@@ -280,7 +280,7 @@ async function transcribe(chunks){
 }
 $('mic').onclick=async()=>{
  if(recorder?.state==='recording'){recorder.stop();return}
- if(active||voiceBusy)return
+ if(active||voiceBusy||agentBusy)return
  voiceBusy=true;$('mic').disabled=true;$('send').disabled=true
  let stream
  try{
