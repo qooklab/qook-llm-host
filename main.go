@@ -1,0 +1,433 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+//go:embed index.html
+var page string
+
+//go:embed chat.js
+var chatScript string
+
+const addr = "127.0.0.1:17831"
+
+type Config struct {
+	Model       string
+	Context     int
+	Temperature float64
+}
+
+var cfg = Config{"", 8192, 0.7}
+var lock sync.Mutex
+var state = "대기"
+var logs []string
+var child *exec.Cmd
+var done chan struct{}
+var endpoint, key string
+var token = random()
+var quit = make(chan os.Signal, 1)
+
+func random() string {
+	b := make([]byte, 24)
+	if _, e := rand.Read(b); e != nil {
+		panic(e)
+	}
+	return hex.EncodeToString(b)
+}
+func event(s string) {
+	logs = append(logs, time.Now().Format("15:04:05")+"  "+s)
+	if len(logs) > 200 {
+		logs = logs[1:]
+	}
+}
+func models() []string {
+	out := []string{}
+	root, e := filepath.EvalSymlinks("models")
+	if e != nil || root != "models" {
+		return out
+	}
+	entries, _ := os.ReadDir("models")
+	for _, f := range entries {
+		if f.Type().IsRegular() && strings.HasSuffix(strings.ToLower(f.Name()), ".gguf") {
+			out = append(out, f.Name())
+		}
+	}
+	return out
+}
+func valid(c Config) bool {
+	if c.Temperature < 0 || c.Temperature > 2 || (c.Context != 1024 && c.Context != 2048 && c.Context != 4096 && c.Context != 8192) {
+		return false
+	}
+	for _, m := range models() {
+		if m == c.Model {
+			return true
+		}
+	}
+	return false
+}
+func stop() {
+	if child != nil {
+		child.Process.Kill()
+		<-done
+		child = nil
+	}
+}
+func launch(c Config, gpuID string) bool {
+	if !valid(c) {
+		return false
+	}
+	l, e := net.Listen("tcp4", "127.0.0.1:0")
+	if e != nil {
+		return false
+	}
+	port := fmt.Sprint(l.Addr().(*net.TCPAddr).Port)
+	l.Close()
+	endpoint = "http://127.0.0.1:" + port
+	key = random()
+	gpu := gpuID != ""
+	exe := executable(gpu)
+	args := []string{"--host", "127.0.0.1", "--port", port, "--api-key", key, "-m", filepath.Join("models", c.Model), "-c", fmt.Sprint(c.Context), "-np", "1"}
+	if gpu {
+		args = append(args, "--device", gpuID, "-ngl", "99", "-lv", "5", "--log-colors", "off")
+	} else {
+		args = append(args, "-ngl", "0")
+	}
+	cmd := exec.Command(exe, args...)
+	hideWindow(cmd)
+	cmd.Env = engineEnv(exe)
+	stats := new(engineLog)
+	cmd.Stderr = stats
+	if cmd.Start() != nil {
+		return false
+	}
+	child = cmd
+	d := make(chan struct{})
+	done = d
+	go func() { cmd.Wait(); close(d) }()
+	client := http.Client{Timeout: time.Second}
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case <-d:
+			child = nil
+			return false
+		case <-time.After(250 * time.Millisecond):
+		}
+		req, _ := http.NewRequest("GET", endpoint+"/health", nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		r, e := client.Do(req)
+		if e == nil {
+			r.Body.Close()
+			if r.StatusCode == 200 {
+				if gpu && !stats.gpu.Load() {
+					stop()
+					return false
+				}
+				return true
+			}
+		}
+	}
+	stop()
+	return false
+}
+func persist(c Config) error {
+	b, _ := json.MarshalIndent(c, "", "  ")
+	if e := os.WriteFile("config/settings.tmp", b, 0600); e != nil {
+		return e
+	}
+	return os.Rename("config/settings.tmp", "config/settings.json")
+}
+
+// lock held on entry. Only this worker owns the engine while loading.
+func load(c Config) {
+	old := cfg
+	state = "로딩"
+	device = "확인 중"
+	event("실행 장치 자동 감지 · " + c.Model)
+	go func() {
+		stop()
+		actual := start(c)
+		ok := actual != ""
+		saveFailed := false
+		if ok && persist(c) != nil {
+			stop()
+			ok = false
+			saveFailed = true
+		}
+		restored := false
+		if !ok && old != c {
+			actual = start(old)
+			restored = actual != ""
+		}
+		lock.Lock()
+		defer lock.Unlock()
+		device = actual
+		if saveFailed {
+			event("설정 저장 실패")
+		}
+		if ok {
+			cfg = c
+			state = "준비"
+			event("모델 준비 완료 · " + device)
+		} else if restored {
+			state = "준비"
+			event("로딩 실패 · 이전 모델 복구")
+		} else {
+			state = "오류"
+			event("로딩 실패 · runtime과 GGUF 파일 확인")
+		}
+	}()
+}
+
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+func api(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Frame-Options", "DENY")
+	origin := r.Header.Get("Origin")
+	if r.Host != addr || (origin != "" && origin != "http://"+addr) {
+		w.WriteHeader(403)
+		return
+	}
+	if r.URL.Path == "/" && r.Method == "GET" {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Type", "text/html;charset=utf-8")
+		io.WriteString(w, strings.Replace(page, "__TOKEN__", token, 1))
+		return
+	}
+	if r.Header.Get("X-Qook") != token {
+		w.WriteHeader(403)
+		return
+	}
+	if r.URL.Path == "/api/speech" {
+		speech(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	var c Config
+	var msgs []Message
+	if r.Method == "POST" {
+		if r.Header.Get("Content-Type") != "application/json" {
+			w.WriteHeader(415)
+			return
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		var dst any = &c
+		if r.URL.Path == "/api/chat" {
+			dst = &msgs
+		}
+		if dec.Decode(dst) != nil {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	lock.Lock()
+	defer lock.Unlock()
+	if state == "준비" {
+		select {
+		case <-done:
+			state = "오류"
+			event("엔진 종료 · 다시 불러오세요")
+		default:
+		}
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/state" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "config": cfg, "models": models(), "logs": logs})
+		return
+	}
+	if r.Method != "POST" {
+		w.WriteHeader(404)
+		return
+	}
+	if state == "로딩" || state == "생성 중" {
+		w.WriteHeader(409)
+		return
+	}
+	switch r.URL.Path {
+	case "/api/shutdown":
+		select {
+		case quit <- os.Interrupt:
+		default:
+		}
+	case "/api/load":
+		if strings.HasPrefix(strings.ToLower(c.Model), "phi-3-mini-4k") && c.Context > 4096 {
+			c.Context = 4096
+		}
+		if !valid(c) {
+			w.WriteHeader(400)
+			return
+		}
+		if state == "준비" && cfg.Model == c.Model && cfg.Context == c.Context {
+			if persist(c) != nil {
+				w.WriteHeader(500)
+				return
+			}
+			cfg = c
+			event("생성 설정 적용")
+			return
+		}
+		load(c)
+		w.WriteHeader(202)
+	case "/api/chat":
+		if state != "준비" || len(msgs) == 0 {
+			w.WriteHeader(503)
+			return
+		}
+		if strings.Contains(strings.ToLower(cfg.Model), "qwen3") {
+			msgs[len(msgs)-1].Content += " /no_think"
+		}
+		if len(msgs)%2 != 1 {
+			w.WriteHeader(400)
+			return
+		}
+		for i, m := range msgs {
+			if (i%2 == 0 && m.Role != "user") || (i%2 == 1 && m.Role != "assistant") {
+				w.WriteHeader(400)
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+		defer cancel()
+		state = "생성 중"
+		event("생성 시작")
+		lock.Unlock()
+		now := time.Now()
+		result := "생성 실패"
+		defer func() {
+			lock.Lock()
+			state = "준비"
+			event(fmt.Sprintf("%s · %.2fs", result, time.Since(now).Seconds()))
+		}()
+		skip, maxOut, e := fit(msgs, cfg.Context, func(m []Message) (int, error) { return promptSize(ctx, m) })
+		if e != nil {
+			w.WriteHeader(502)
+			return
+		}
+		if maxOut < 64 {
+			w.WriteHeader(413)
+			return
+		}
+		w.Header().Set("X-Dropped-Pairs", fmt.Sprint(skip))
+		b, _ := json.Marshal(map[string]any{"messages": msgs[2*skip:], "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": cfg.Temperature})
+		req, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/chat/completions", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Content-Type", "application/json")
+		res, e := http.DefaultClient.Do(req)
+		if e != nil {
+			w.WriteHeader(502)
+			return
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 {
+			w.WriteHeader(res.StatusCode)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		buf := make([]byte, 4096)
+		for {
+			n, e := res.Body.Read(buf)
+			if n > 0 {
+				if _, err := w.Write(buf[:n]); err != nil {
+					result = "중단"
+					return
+				}
+				w.(http.Flusher).Flush()
+			}
+			if e != nil {
+				if e == io.EOF {
+					result = "생성 완료"
+				} else {
+					result = "중단"
+				}
+				return
+			}
+		}
+	default:
+		w.WriteHeader(404)
+	}
+}
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--export-old" {
+		serveExport()
+		return
+	}
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", chatScript, 1)
+	exe, _ := os.Executable()
+	if os.Chdir(filepath.Dir(exe)) != nil {
+		startupError("실행 파일 폴더를 열 수 없습니다.")
+		return
+	}
+	os.MkdirAll("config", 0700)
+	os.MkdirAll("models", 0700)
+	l, e := net.Listen("tcp4", addr)
+	if e != nil {
+		if alreadyRunning() {
+			openApp()
+		} else {
+			startupError("포트 17831을 사용할 수 없습니다. 다른 프로그램의 사용 여부를 확인하세요.")
+		}
+		return
+	}
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	lock.Lock()
+	event("관리자 시작")
+	var c Config
+	if b, e := os.ReadFile("config/settings.json"); e == nil {
+		if json.Unmarshal(b, &c) == nil && valid(c) {
+			load(c)
+		} else {
+			os.WriteFile("config/settings.invalid-"+random()+".json", b, 0600)
+			event("설정 확인 필요")
+		}
+	} else if m := models(); len(m) > 0 {
+		c = cfg
+		c.Model = m[0]
+		for _, model := range m {
+			if strings.HasPrefix(model, "Qwen3-0.6B") {
+				c.Model = model
+				break
+			}
+		}
+		load(c)
+	}
+	lock.Unlock()
+	srv := http.Server{Handler: http.HandlerFunc(api), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
+	go monitor()
+	go srv.Serve(l)
+	openApp()
+	<-quit
+	srv.Close()
+	for {
+		lock.Lock()
+		if state != "로딩" {
+			stop()
+			lock.Unlock()
+			break
+		}
+		lock.Unlock()
+		time.Sleep(time.Millisecond * 100)
+	}
+}

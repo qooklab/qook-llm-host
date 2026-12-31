@@ -1,0 +1,311 @@
+// Local history. Content is never inserted as HTML.
+let db, thread=crypto.randomUUID(), records=[], turns=[], lastQuestion='', saving=true
+function request(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function openHistory(){
+ try{
+  const r=indexedDB.open('qook-local',1)
+  r.onupgradeneeded=()=>r.result.createObjectStore('threads',{keyPath:'id'})
+  db=await request(r)
+  saving=localStorage.getItem('save')!=='off'
+  $('remember').checked=saving
+  await listHistory()
+  const recent=localStorage.getItem('recent')
+  if(saving&&recent&&records.some(x=>x.id===recent))restore(recent)
+ }catch{saving=false;$('remember').checked=false;note('브라우저 저장소를 사용할 수 없습니다. 현재 창에서만 유지됩니다.')}
+}
+function store(mode='readonly'){return db.transaction('threads',mode).objectStore('threads')}
+function historyList(){
+ $('num').textContent=records.length+'개'
+ $('search').hidden=!records.length
+ const list=$('items')
+ list.replaceChildren()
+ for(const x of records){
+  const title=x.turns[0].question
+  if(!title.toLowerCase().includes($('search').value.trim().toLowerCase()))continue
+  const b=node('button','')
+  b.setAttribute('aria-current',String(thread===x.id))
+  b.append(node('span',title),node('small',new Date(x.time).toLocaleDateString('ko-KR')))
+  b.onclick=()=>{if(!$('threads').disabled)restore(x.id)}
+  list.append(b)
+ }
+ if(!list.childElementCount)list.append(node('p',records.length?'검색 결과가 없습니다.':'아직 저장된 대화가 없습니다. 자동 저장을 켜면 답변을 받을 때 저장됩니다.'))
+}
+$('search').oninput=historyList
+async function listHistory(){
+ if(!db)return
+ records=(await request(store().getAll())).sort((a,b)=>b.time-a.time)
+ $('threads').replaceChildren(new Option('대화 기록 · '+records.length,''),
+  ...records.map(x=>new Option(new Date(x.time).toLocaleDateString('ko-KR')+' · '+x.turns[0].question.slice(0,26),x.id)))
+ $('threads').value=records.some(x=>x.id===thread)?thread:'';historyList()
+}
+async function persist(){
+ if(!db||!saving||!turns.length)return
+ try{
+  await request(store('readwrite').put({id:thread,time:Date.now(),turns}))
+  localStorage.setItem('recent',thread);await listHistory()
+ }catch{note('저장 공간 부족 또는 브라우저 제한으로 대화를 저장하지 못했습니다.')}
+}
+function metrics(){
+ const sum=turns.reduce((s,t)=>s+(t.usage?.total_tokens||0),0)
+ const u=turns.at(-1)?.usage
+ $('total').textContent='대화 누적 '+sum.toLocaleString()+' 토큰'+(u?' · 직전 입력 '+u.prompt_tokens+' / 출력 '+u.completion_tokens:'')
+}
+function blank(){
+ turns=[];thread=crypto.randomUUID()
+ $('threads').value='';historyList();$('chat').querySelectorAll('.msg').forEach(x=>x.remove())
+ $('intro').hidden=false;$('q').value='';metrics();note('')
+ try{localStorage.removeItem('recent')}catch{}
+}
+function restore(id){
+ const record=records.find(x=>x.id===id);if(!record||active)return
+ blank();thread=id;turns=record.turns;$('threads').value=id;historyList();$('intro').hidden=true
+ for(const t of turns){bubble(t.question,'mine');renderAnswer(bubble(''),t)}
+ if(saving)localStorage.setItem('recent',thread)
+ metrics();tabs[0].click();scrollDown()
+}
+$('threads').onchange=e=>{if(e.target.value)restore(e.target.value);else blank()}
+$('forget').onclick=async()=>{
+ if(active||!confirm('현재 대화를 브라우저 기록과 화면에서 삭제할까요?'))return
+ if(db)await request(store('readwrite').delete(thread))
+ $('clear').click();await listHistory()
+}
+$('remember').onchange=async e=>{
+ saving=e.target.checked
+ try{localStorage.setItem('save',saving?'on':'off')}catch{}
+ if(saving)await persist()
+ else{try{localStorage.removeItem('recent')}catch{};note('자동 저장을 껐습니다. 이미 저장된 대화는 별도로 삭제하세요.')}
+}
+function node(tag,text,cls){
+ const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=text;return el
+}
+function inline(parent,text){
+ for(const s of text.split(/(\x60[^\x60\n]+\x60|\*\*[^*\n]+\*\*)/g)){
+  if(s.startsWith('**')&&s.endsWith('**'))parent.append(node('strong',s.slice(2,-2)))
+  else if(s.startsWith('\x60')&&s.endsWith('\x60'))parent.append(node('code',s.slice(1,-1)))
+  else parent.append(document.createTextNode(s))
+ }
+}
+function codeBlock(parent,lang,code){
+ const box=node('div','','snippet'),bar=node('div','','codebar'),button=node('button','복사')
+ bar.append(node('small',lang||'CODE'),button)
+ const pre=node('pre',''),body=node('code','')
+ const pattern=/(\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:class|def|function|return|throw|new|let|const|var|func|import|from|if|else|elif|for|while|public|static|int|void|private|true|false|null|None|async|await|try|catch|SELECT|FROM|WHERE|JOIN)\b|\b\d+(?:\.\d+)?\b)/g
+ code.split(pattern).forEach((s,i)=>body.append(i%2?node('span',s,/^(#|\/\/)/.test(s)?'comment':/^['"\d]/.test(s)?'literal':'keyword'):document.createTextNode(s)))
+ pre.append(body);box.append(bar,pre);parent.append(box)
+ button.onclick=async()=>{
+  try{await navigator.clipboard.writeText(code);button.textContent='복사됨';setTimeout(()=>button.textContent='복사',1400)}
+  catch{const range=document.createRange();range.selectNodeContents(body);getSelection().removeAllRanges();getSelection().addRange(range);button.textContent='Ctrl+C'}
+ }
+}
+function renderAnswer(parent,t){
+ parent.replaceChildren()
+ t.answer.split(/\x60{3}/).forEach((s,i)=>{
+  if(i%2){const pos=s.indexOf('\n');codeBlock(parent,pos<0?'':s.slice(0,pos).trim(),s.slice(pos+1));return}
+  s.split('\n').forEach(line=>{
+   const h=line.match(/^#{1,5}\s+(.*)/)
+   const p=node(h?'h3':'div','');inline(p,h?h[1]:line||'\u00a0');parent.append(p)
+  })
+ })
+ parent.append(node('small',t.info,'meta'))
+ const read=node('button','답변 읽기 / 정지','read');read.onclick=()=>speak(t.answer);parent.append(read)
+}
+function scrollDown(){$('chat').scrollTop=$('chat').scrollHeight}
+$('attach').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return
+ if(f.size>32768)return note('32 KiB 이하 텍스트 파일을 선택하세요.')
+ try{
+  const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())
+  if(s.includes('\0'))throw Error()
+  const fence='\x60'.repeat(3)
+  $('q').value+='\n'+f.name+'\n'+fence+f.name.split('.').pop()+'\n'+s+'\n'+fence+'\n'
+  note('입력창에 파일을 넣었습니다. 비밀 값은 지우고 보내세요. 저장을 켜면 소스도 기록됩니다.');$('q').focus()
+ }catch{note('UTF-8 텍스트 파일만 지원합니다.')}
+}
+form.onsubmit=async e=>{
+ e.preventDefault()
+ if(active){active.abort();return}
+ const text=$('q').value.trim();if(!text||voiceBusy||$('send').disabled)return
+ const source=data.config.Model+' · '+data.device
+ const user={role:'user',content:text},messages=[user]
+ let bytes=new TextEncoder().encode(JSON.stringify(user)).length
+ for(let i=turns.length-1;i>=0;i--){
+  const pair=[{role:'user',content:turns[i].question},{role:'assistant',content:turns[i].answer}]
+  bytes+=new TextEncoder().encode(JSON.stringify(pair)).length
+  if(bytes>1500000)break
+  messages.unshift(...pair)
+ }
+ active=new AbortController();$('send').textContent='중지'
+ for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','q'])$(id).disabled=true
+ $('intro').hidden=true;$('q').value='';note('')
+ const mine=bubble(text,'mine'),answer=bubble('생성 중…')
+ const started=performance.now()
+ let out='',rest='',speed=0,usage,limit=false
+ try{
+  const res=await api('chat',messages,active.signal)
+  const dropped=Number(res.headers.get('X-Dropped-Pairs'))+turns.length-(messages.length-1)/2
+  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+  while(true){
+   const {done,value}=await reader.read();if(done)break
+   const lines=(rest+value).split('\n');rest=lines.pop()
+   for(const line of lines){
+    if(!line.startsWith('data:')||line.slice(5).trim()==='[DONE]')continue
+    const d=JSON.parse(line.slice(5))
+    if(d.usage)usage=d.usage
+    if(d.timings)speed=d.timings.predicted_per_second
+    if(d.choices?.[0]?.finish_reason==='length')limit=true
+    out+=d.choices?.[0]?.delta?.content||''
+   }
+   answer.textContent=out||'생성 중…';scrollDown()
+  }
+  if(!out.trim())throw Error('답변이 비었습니다. 다시 시도하세요.')
+  const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',speed&&speed.toFixed(1)+' tok/s',
+   usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
+   dropped?'이전 '+dropped+'쌍 제외':'',limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
+  const t={question:text,answer:out,info,usage}
+  turns.push(t);renderAnswer(answer,t);metrics();scrollDown()
+  if(lastQuestion!==text)$('results').replaceChildren()
+  lastQuestion=text;$('compare').hidden=false
+  const card=node('article','','msg');renderAnswer(card,t);$('results').prepend(card)
+  if($('results').childElementCount>4)$('results').lastChild.remove()
+  await persist()
+ }catch(err){
+  if(!out){answer.remove();mine.remove();$('q').value=text;$('intro').hidden=turns.length>0}
+  else answer.textContent=out+'\n[미완료 · 기록 제외]'
+  note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
+ }finally{
+  active=null;$('send').textContent='보내기 ↑'
+  for(const id of ['threads','forget','repeat','attach','q'])$(id).disabled=false
+  $('q').focus();await sync()
+ }
+}
+// Offline metadata follows the original model release, independent of quantization.
+const catalog=[
+ {pattern:/DeepSeek-R1-Distill-Qwen-1[.]5B/i,name:'DeepSeek R1 Distill 1.5B',by:'DeepSeek',country:'중국',date:'2025.01',level:'경량 · 추론',work:'단계별 문제 풀이, 짧은 수학 질문',link:'bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF'},
+ {pattern:/phi-3-mini-4k/i,name:'Phi-3 Mini 3.8B',by:'Microsoft',country:'미국',date:'2024.04',level:'범용 · 4K 문맥',work:'영어 요약, 간단한 코드 설명',link:'microsoft/Phi-3-mini-4k-instruct-gguf'},
+ {pattern:/Llama-3[.]2-3B/i,name:'Llama 3.2 3B',by:'Meta',country:'미국',date:'2024.09',level:'경량 · 범용',work:'영어 대화와 문서 분류',link:'bartowski/Llama-3.2-3B-Instruct-GGUF'},
+ {pattern:/Mistral-7B-Instruct-v0[.]3/i,name:'Mistral 7B v0.3',by:'Mistral AI',country:'프랑스',date:'2024.05',level:'범용 · 7B',work:'영문 지시 수행과 요약',link:'bartowski/Mistral-7B-Instruct-v0.3-GGUF'},
+ {pattern:/^Qwen3-0[.]6B[-.]/i,name:'Qwen3 0.6B',by:'Alibaba · Qwen Team',country:'중국',date:'2025.04',level:'경량 · 기초',work:'짧은 질문, 분류, 문장 변환',proof:'저사양 노트북 우선 추천'},
+ {pattern:/^Qwen3-4B[-.]/i,name:'Qwen3 4B',by:'Alibaba · Qwen Team',country:'중국',date:'2025.04',level:'범용 · 중급',work:'일상 대화, 요약, 코드 설명',proof:'코딩 사례 1/8 · 71.42 tok/s'},
+ {pattern:/^qwen2[.]5-coder-7b-instruct[-.]/i,name:'Qwen2.5-Coder 7B',by:'Alibaba · Qwen Team',country:'중국',date:'2024.09',level:'코딩 특화 · 심화',work:'함수 작성, 디버깅, 리팩토링',proof:'코딩 사례 8/8 · 45.45 tok/s'},
+ {pattern:/exaone[-.]3[.]5-2[.]4b/i,name:'EXAONE 3.5 2.4B',by:'LG AI연구원',country:'대한민국',date:'2024.12',level:'경량 · 한국어',work:'한국어 요약, 한국어·영어 비교',link:'LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct-GGUF'},
+ {pattern:/gemma-3-4b-it/i,name:'Gemma 3 4B IT',by:'Google DeepMind',country:'영국 연구 거점 · Google 미국',date:'2025.03',level:'범용 · 중급',work:'다국어 대화, Qwen3 4B와 비교',link:'ggml-org/gemma-3-4b-it-GGUF'},
+ {pattern:/^qwen3-8b[-.]/i,name:'Qwen3 8B',by:'Alibaba · Qwen Team',country:'중국',date:'2025.04',level:'범용 · 8B',work:'4B와 답변 품질 비교',link:'Qwen/Qwen3-8B-GGUF'},
+ {pattern:/phi-4-mini-instruct/i,name:'Phi-4 Mini',by:'Microsoft',country:'미국',date:'2025.02',level:'경량 · 추론',work:'Phi-3와 수학·코드 비교',link:'bartowski/microsoft_Phi-4-mini-instruct-GGUF'},
+ {pattern:/gemma-3-1b-it/i,name:'Gemma 3 1B',by:'Google DeepMind',country:'영국 연구 거점 · Google 미국',date:'2025.03',level:'경량 · CPU',work:'노트북에서 짧은 질문',link:'bartowski/google_gemma-3-1b-it-GGUF'},
+ {pattern:/qwen2[.]5-coder-3b-instruct/i,name:'Qwen2.5-Coder 3B',by:'Alibaba · Qwen Team',country:'중국',date:'2024.11',level:'코딩 · 경량',work:'7B와 코드 생성 비교',link:'Qwen/Qwen2.5-Coder-3B-Instruct-GGUF'}
+]
+let libraryState=''
+$('quick').onclick=$('pick').onclick=$('conn').onclick=()=>tabs[2].click()
+function renderLibrary(d,busy){
+ $('status').textContent='로컬 · '+d.state
+ $('quick').textContent=(catalog.find(m=>m.pattern.test(d.config.Model))?.name||'모델 선택')+' ⌄'
+ const select=$('model')
+ const signature=JSON.stringify([d.models,d.config.Model,d.state,busy,select.value])
+ if(signature===libraryState)return
+ libraryState=signature
+ $('count').textContent='설치 '+d.models.length+'개'
+ $('catalog').replaceChildren();$('ideas').replaceChildren()
+ function card(m,file){
+  const el=node(file?'button':'article','','modelCard')
+  const name=node('span',''),job=node('span',''),marker=node('span','','marker')
+  name.append(node('strong',m.name),node('small',m.by+' · '+m.country+' · '+m.date))
+  job.append(node('em',m.level),node('small',m.work))
+  const license=m.name.includes('EXAONE')?'비상업 연구용 · 상업 이용 별도 계약':m.name==='Qwen2.5-Coder 3B'?'Qwen Research · 상업 이용 별도 허가':m.by==='Meta'?'Llama 3.2 · 별도 약관':m.by==='Google DeepMind'?'Gemma · 별도 약관':m.by==='Microsoft'||m.by==='DeepSeek'?'MIT':m.by==='Mistral AI'||m.by.startsWith('Alibaba')?'Apache 2.0':'약관 미확인'
+  job.append(node('small',license))
+  if(file){
+   el.title=file;el.disabled=busy
+   el.setAttribute('aria-pressed',String(file===select.value))
+   el.onclick=()=>{select.value=file;renderLibrary(d,busy)}
+   const loaded=file===d.config.Model&&['준비','생성 중'].includes(d.state)
+   marker.textContent=loaded?'● 사용 중':file===select.value?'선택됨':'선택'
+   const format=file.match(/q[0-9](?:_[a-z0-9_]+)?(?=[.])/i)?.[0]?.toUpperCase()
+   if(format)marker.append(node('small',format))
+   const tested=['Qwen3-4B-Q4_K_M.gguf','qwen2.5-coder-7b-instruct-q4_k_m.gguf','Qwen3-0.6B-Q8_0.gguf'].includes(file)
+   if(tested&&m.proof)job.append(node('small',m.proof))
+  }else{
+   const a=node('a','배포 페이지 ↗');a.href='https://huggingface.co/'+m.link;a.target='_blank';a.rel='noopener noreferrer';marker.append(a)
+  }
+  el.append(name,job,marker);return el
+ }
+ for(const file of d.models){
+  const m=catalog.find(x=>x.pattern.test(file))||{name:file,by:'개발사 미확인',country:'국가 미확인',date:'출시월 미확인',level:'미분류',work:'모델 카드에서 지원 작업을 확인하세요.'}
+  $('catalog').append(card(m,file))
+ }
+ for(const m of catalog.filter(x=>x.link&&!d.models.some(f=>x.pattern.test(f))))$('ideas').append(card(m))
+ $('more').hidden=!$('ideas').childElementCount
+ select.disabled=busy
+ select.onchange=()=>renderLibrary(d,busy)
+}
+// Capture starts only on a click. No remote recognition or automatic submission.
+let recorder=null,voiceTimer,voiceBusy=false
+const synth=window.speechSynthesis
+function localVoices(){
+ return synth?synth.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().startsWith('ko')):[]
+}
+function speak(text){
+ if(synth?.speaking){synth.cancel();return}
+ const v=localVoices()[0]
+ if(!v){note('브라우저에서 한국어 로컬 음성을 찾지 못했습니다. Windows 한국어 음성 팩을 확인하세요.');return}
+ const u=new SpeechSynthesisUtterance(text.replace(/\x60{3}[\s\S]*?\x60{3}/g,' 코드 블록 생략 ').slice(0,3500))
+ u.voice=v;u.lang=v.lang;u.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))note('로컬 읽기 실패 · 음성 팩을 확인하세요.')}
+ synth.speak(u)
+}
+function wav(samples){
+ const b=new ArrayBuffer(44+2*samples.length),v=new DataView(b)
+ const str=(i,s)=>{for(let j=0;j<s.length;j++)v.setUint8(i+j,s.charCodeAt(j))}
+ const u32=(i,n)=>v.setUint32(i,n,true),u16=(i,n)=>v.setUint16(i,n,true)
+ str(0,'RIFF');u32(4,b.byteLength-8);str(8,'WAVEfmt ');u32(16,16);u16(20,1);u16(22,1);u32(24,16000);u32(28,32000);u16(32,2);u16(34,16);str(36,'data');u32(40,b.byteLength-44)
+ for(let i=0;i<samples.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,samples[i]))*32767,true)
+ return b
+}
+function micIdle(){
+ voiceBusy=false;recorder=null;clearTimeout(voiceTimer)
+ $('mic').disabled=!data?.voice;$('mic').textContent='';$('mic').setAttribute('aria-label','음성 입력');$('mic').classList.remove('live')
+ $('send').disabled=data?.state!=='준비'
+}
+async function transcribe(chunks){
+ $('mic').textContent='변환 중…';$('mic').disabled=true
+ try{
+  const ctx=new OfflineAudioContext(1,1,16000)
+  const audio=await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer())
+  const pcm=audio.getChannelData(0)
+  if(pcm.length<4800||!pcm.some(x=>Math.abs(x)>.008))throw Error('음성이 너무 짧거나 작습니다.')
+  const res=await fetch('/api/speech',{method:'POST',headers:{'X-Qook':sessionToken,'Content-Type':'audio/wav'},body:wav(pcm.slice(0,960000))})
+  if(!res.ok)throw Error('음성 변환 실패 · '+res.status)
+  const {text}=await res.json()
+  if(!text)throw Error('음성이 인식되지 않았습니다.')
+  $('q').value+=($('q').value?' ':'')+text;note('받아쓰기를 확인한 후 보내세요.');$('q').focus()
+ }catch(e){note(e.message)}finally{micIdle()}
+}
+$('mic').onclick=async()=>{
+ if(recorder?.state==='recording'){recorder.stop();return}
+ if(active||voiceBusy)return
+ voiceBusy=true;$('mic').disabled=true;$('send').disabled=true
+ let stream
+ try{
+  synth?.cancel()
+  stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})
+  recorder=new MediaRecorder(stream)
+  const chunks=[]
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+  recorder.onstop=()=>{clearTimeout(voiceTimer);stream.getTracks().forEach(t=>t.stop());transcribe(chunks)}
+  recorder.start();$('mic').removeAttribute('aria-label');$('mic').textContent='■ 녹음 종료';$('mic').classList.add('live');$('mic').disabled=false
+  note('한국어 녹음 중 · 최대 60초 · 종료하면 입력창에 표시됩니다.')
+  voiceTimer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop()},60000)
+ }catch{stream?.getTracks().forEach(t=>t.stop());micIdle();note('마이크 권한과 브라우저의 녹음 지원 여부를 확인하세요.')}
+}
+$('importHistory').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f||!db)return
+ try{
+  const items=JSON.parse(await f.text())
+  if(!Array.isArray(items)||!items.every(x=>typeof x.id==='string'&&Number.isFinite(x.time)&&Array.isArray(x.turns)&&x.turns.length&&x.turns.every(t=>typeof t.question==='string'&&typeof t.answer==='string'&&typeof t.info==='string')))throw Error()
+  const tx=db.transaction('threads','readwrite')
+  const result=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no})
+  let n=0
+  for(const x of items){const r=tx.objectStore('threads').getKey(x.id);r.onsuccess=()=>{if(r.result===undefined){tx.objectStore('threads').put(x);n++}}}
+  await result;await listHistory();note(n+'개 대화를 가져왔습니다. 기존 기록은 유지했습니다.')
+ }catch{note('올바른 QOOK 대화 백업인지 확인하세요.')}
+}
+
+openHistory().finally(()=>{sync();timer=setInterval(sync,1500)})

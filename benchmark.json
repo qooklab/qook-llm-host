@@ -1,0 +1,103 @@
+{
+  "prompt": "다음 8개 문제의 답을 순서대로 JSON 배열 하나로만 출력하세요. 설명 없이 문자열과 정수만 사용하세요. 1. 한국의 수도는? 2. \"회의는 화요일에서 금요일로 변경\"에서 최종 요일은? 3. 17 곱하기 23은? 4. 12000원에서 15% 할인한 가격은 몇 원? 5. 파이썬 len(set([1,2,1,3]))의 값은? 6. 파이썬 \"abcdef\"[1:5:2]의 값은? 7. 민수는 지수보다 크고 지수는 영수보다 크다. 가장 작은 사람의 이름은? 8. 2, 6, 12, 20, 30 다음 수는?",
+  "expected": [
+    "서울",
+    "금요일",
+    391,
+    10200,
+    3,
+    "bd",
+    "영수",
+    42
+  ],
+  "rows": [
+    {
+      "Model": "DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 4,
+      "speed": 172.67212374089274,
+      "answer": "\n\n```json\n[\n    \"Seoul\",\n    \"Friday\",\n    391,\n    10200,\n    3,\n    \"bdf\",\n    \"man\",\n    42\n]\n```",
+      "name": "DeepSeek R1 1.5B"
+    },
+    {
+      "Model": "EXAONE-3.5-2.4B-Instruct-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 3,
+      "speed": 104.31456637014284,
+      "answer": "```json\n[\"서울\", \"금요일\", 322, 10700, 3, \"abcd\", \"민수\", \"영수\"]\n```",
+      "name": "EXAONE 2.4B"
+    },
+    {
+      "Model": "Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 6,
+      "speed": 84.78647938275442,
+      "answer": "```\n[\n  \"서울\",\n  \"금요일\",\n  391,\n  10500,\n  3,\n  \"abcdef[1,2]\",\n  \"영수\",\n  42\n]\n```",
+      "name": "Llama 3.2 3B"
+    },
+    {
+      "Model": "Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 1,
+      "speed": 41.13282009949696,
+      "answer": " [\"Seoul\", \"금요일\", \"385\", \"10800\", \"2\", \"[b, d]\", \"지수\", \"18\"]",
+      "name": "Mistral 7B"
+    },
+    {
+      "Model": "Phi-3-mini-4k-instruct-q4.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 1,
+      "speed": 63.96160920493991,
+      "answer": " ```json\n\n[1, 4, 41, 10200, 2, 8, 2, 22]\n\n```",
+      "name": "Phi-3 Mini"
+    },
+    {
+      "Model": "Qwen3-0.6B-Q8_0.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 0,
+      "speed": 208.43635947506732,
+      "answer": "[\n  \"한국의 수도는\",\n  \"화요일\",\n  \"39\",\n  \"10500\",\n  \"4\",\n  \"abcdef\",\n  \"민수\",\n  \"20\"\n]",
+      "name": "Qwen3 0.6B"
+    },
+    {
+      "Model": "Qwen3-4B-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 6,
+      "speed": 63.29023795547215,
+      "answer": "[\"서울\", \"금요일\", 391, 10200, 3, \"bde\", \"민수\", 42]",
+      "name": "Qwen3 4B"
+    },
+    {
+      "Model": "gemma-3-4b-it-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 2,
+      "speed": 74.85246185807448,
+      "answer": "```json\n[\n  \"서울\",\n  \"금요일\",\n  \"391\",\n  \"1080\",\n  \"2\",\n  \"bde\",\n  \"지수\",\n  \"42\"\n]\n```",
+      "name": "Gemma 3 4B"
+    },
+    {
+      "Model": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 7,
+      "speed": 42.887899608004595,
+      "answer": "```json\n[\n    \"서울\",\n    \"금요일\",\n    391,\n    10200,\n    3,\n    \"bdf\",\n    \"영수\",\n    42\n]\n```",
+      "name": "Qwen2.5-Coder 7B"
+    },
+    {
+      "Model": "google_gemma-3-1b-it-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 2,
+      "speed": 155.23027646293605,
+      "answer": "```json\n[\n  \"서울\",\n  \"금요일\",\n  \"378\",\n  \"12000 * 0.15 = 1800\",\n  \"12\",\n  \"11\",\n  \"민수\",\n  \"12\"\n]\n```",
+      "name": "Gemma 3 1B"
+    },
+    {
+      "Model": "microsoft_Phi-4-mini-instruct-Q4_K_M.gguf",
+      "device": "GPU · NVIDIA GeForce RTX 4060 Ti",
+      "points": 2,
+      "speed": 39.12992439229053,
+      "answer": "[\"서울\", \"금요일\", \"391\", \"10200\", \"2\", \"ace\", \"민수\", \"6\"]",
+      "name": "Phi-4 Mini"
+    }
+  ]
+}

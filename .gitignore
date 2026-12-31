@@ -1,0 +1,14 @@
+/.tools/
+/runtime/
+/models/
+/config/
+/*.exe
+/*.log
+*.part
+
+/qook-llm-host
+
+/.tools-*.cjs
+
+/benchmark-local.json
+/qook-install.zip
