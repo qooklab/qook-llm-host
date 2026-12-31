@@ -424,3 +424,25 @@ const cue=(()=>{
  paint()
  return play
 })()
+
+// Input boxes sit at the bottom of the window, where the native corner handle
+// moves against the pointer. Resize them from their top edge instead.
+for(const id of ['q','goal']){
+ const box=$(id),grip=node('div','','grip')
+ const set=h=>{box.style.height=box.style.maxHeight=Math.round(Math.max(44,Math.min(innerHeight*.5,h)))+'px'}
+ grip.tabIndex=0;grip.setAttribute('role','separator');grip.setAttribute('aria-label','입력창 높이 조절')
+ grip.onpointerdown=e=>{
+  e.preventDefault()
+  const y=e.clientY,h=box.offsetHeight
+  grip.setPointerCapture(e.pointerId)
+  grip.onpointermove=m=>set(h+y-m.clientY)
+ }
+ grip.onlostpointercapture=()=>grip.onpointermove=null
+ grip.onkeydown=e=>{
+  if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return
+  e.preventDefault();set(box.offsetHeight+(e.key==='ArrowUp'?24:-24))
+ }
+ grip.ondblclick=()=>box.style.height=box.style.maxHeight=''
+ box.before(grip)
+}
+setLang() // translates the new labels

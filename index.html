@@ -397,6 +397,12 @@ main:has(#chat:not([hidden]) #intro:not([hidden])) #mini{display:none}
 #quitYes{background:var(--accent);border-color:var(--accent);color:var(--paper);font-weight:600}
 label.check{display:flex;align-items:center;gap:8px;margin:8px 0}label.check input{accent-color:var(--accent)}
 .stopped{margin:auto;padding:24px;text-align:center}
+textarea#q,#agent #goal{resize:none}
+.grip{order:-2;flex:0 0 100%;height:14px;margin:0;cursor:ns-resize;touch-action:none;display:grid;place-items:center}
+.grip:after{content:'';width:44px;height:4px;border-radius:2px;background:var(--line)}
+.grip:hover:after,.grip:focus-visible:after{background:var(--control)}
+/* The scrolling area clips outlines drawn outside a full-width field. */
+section :is(input,textarea):focus-visible{outline-offset:-2px}
 </style>
 <header class="bar"><div class="brand">qook<i></i><span>LLM</span></div><span class="hosted">LOCAL HOSTED</span><nav><button class="on">채팅</button><button>Code Agent</button><button id="moreNav" aria-controls="otherTabs" aria-expanded="false">더보기 ⌄</button><div id="otherTabs"><button>모델 비교</button><button>모델 안내</button><button>설정</button><button>로그</button></div></nav>
 <button class="spacer" id="conn"><span class="dots"><i style="background:#2a5bd7"></i><i style="background:#b96a12"></i><i style="background:#6f4bc4"></i><i style="background:#0b7a63"></i></span><span id="status"></span></button><button id="lang" aria-label="English / 한국어">EN</button><button id="sound" aria-label="효과음"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="mute" d="M16 10l5 5m0-5-5 5"/></svg></button><button id="night">◐ Dark</button><button id="exit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg>종료</button></header>
