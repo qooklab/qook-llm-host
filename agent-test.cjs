@@ -5,13 +5,14 @@ const assert=require('node:assert/strict')
  try{
  const p=await b.newPage()
  p.setDefaultTimeout(9000)
+ await p.addInitScript(()=>localStorage.setItem('qook-close-ask','off'))
  p.on('pageerror',e=>console.error(e))
  await p.goto('http://127.0.0.1:17831/')
  await p.click('#lang');await p.reload()
  await p.waitForFunction(()=>document.querySelector('#state').textContent.includes('Ready'))
  assert.equal(await p.locator('html').getAttribute('lang'),'en')
  for(let i=0;i<6;i++){
- await p.locator('nav button').nth(i).click()
+ await p.locator('nav button:not(#moreNav)').nth(i).click()
  console.log(i,(await p.locator('section:visible').innerText()).split('\n').filter(l=>/[가-힣]/.test(l)).slice(0,8))
  }
  for(const width of [320,390,768,1280]){
@@ -20,7 +21,7 @@ const assert=require('node:assert/strict')
  }
  // Exercise browser file handles with an isolated directory in a temporary profile.
  await p.evaluate(()=>{window.showDirectoryPicker=async()=>(await navigator.storage.getDirectory()).getDirectoryHandle('test',{create:true})})
- await p.click('#folder')
+ await p.locator('nav button:not(#moreNav)').nth(1).click();await p.click('#mode');await p.click('#folder')
  await p.fill('#filename','../foo.py');await p.fill('#draft','hi');await p.click('#writeCode')
  assert.match(await p.innerText('#agentStatus'),/filename/)
  await p.fill('#filename','hello.py');await p.fill('#draft','')

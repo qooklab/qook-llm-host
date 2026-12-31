@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -34,6 +37,42 @@ func startupError(message string) {
 	if runtime.GOOS == "windows" && len(os.Args) == 1 {
 		alert(message)
 	}
+}
+
+var tokenPattern = regexp.MustCompile("sessionToken='([0-9a-f]+)'")
+
+// stopRunning asks the running instance to exit, using the token on its page.
+func stopRunning() error {
+	c := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, e := c.Get("http://" + addr + "/")
+	if e != nil {
+		return errors.New("실행 중인 QOOK이 없습니다.")
+	}
+	defer r.Body.Close()
+	// The page embeds its fonts, so the token sits several MiB in.
+	b, e := io.ReadAll(io.LimitReader(r.Body, 16<<20))
+	m := tokenPattern.FindSubmatch(b)
+	if e != nil || m == nil {
+		return errors.New("17831 포트의 프로그램이 QOOK이 아닙니다.")
+	}
+	req, e := http.NewRequest("POST", "http://"+addr+"/api/shutdown", strings.NewReader("{}"))
+	if e != nil {
+		return e
+	}
+	req.Header.Set("X-Qook", string(m[1]))
+	req.Header.Set("Content-Type", "application/json")
+	res, e := c.Do(req)
+	if e != nil {
+		return e
+	}
+	res.Body.Close()
+	if res.StatusCode == 409 {
+		return errors.New("모델 로딩 또는 답변 생성 중입니다. 끝난 뒤 다시 실행하세요.")
+	}
+	if res.StatusCode != 200 {
+		return fmt.Errorf("종료 실패 %d", res.StatusCode)
+	}
+	return nil
 }
 
 // Opt-in export only. The normal application never binds the old address.

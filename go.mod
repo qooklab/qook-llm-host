@@ -1,3 +1,3 @@
 module qooklab/qook-llm-host
 
-go 1.23
+go 1.25

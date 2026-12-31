@@ -1,7 +1,7 @@
 let english=false
 try{english=localStorage.getItem('qook-lang')==='en'}catch{}
 const labels={
-'채팅':'Chat','모델 비교':'Compare','모델 안내':'Models','설정':'Settings','로그':'Logs','종료':'Exit','지난 대화':'History','＋ 새 대화':'＋ New chat','자동 저장':'Autosave','삭제':'Delete','지난 대화 검색':'Search history','현재 모델':'Current model','시스템 사용량':'System usage','GPU 사용률':'GPU load','그래픽 메모리':'VRAM','시스템 RAM':'System RAM','다른 앱을 포함한 이 기기 전체 사용량입니다.':'System totals include other applications.','연결 중':'Connecting','측정 중':'Measuring','장치 전체':'Device total','측정 불가':'Unavailable','아직 저장된 대화가 없습니다. 자동 저장을 켜면 답변을 받을 때 저장됩니다.':'No conversations yet. Enable autosave to save replies.','검색 결과가 없습니다.':'No matches.',
+'효과음':'Sound effects','QOOK을 종료할까요?':'Stop QOOK?','계속 사용':'Keep running','서버 종료':'Stop server','창을 닫을 때 확인':'Ask before closing the window','창을 모두 닫으면 서버도 종료 (약 10초 뒤)':'Stop the server when every window is closed (after about 10 seconds)','오른쪽 위 종료 버튼, 실행 창에서 Ctrl+C, 또는 qook-llm-host --stop 명령으로도 종료할 수 있습니다.':'You can also use the Exit button, Ctrl+C in the app console, or qook-llm-host --stop.','채팅':'Chat','모델 비교':'Compare','모델 안내':'Models','설정':'Settings','로그':'Logs','종료':'Exit','지난 대화':'History','＋ 새 대화':'＋ New chat','자동 저장':'Autosave','삭제':'Delete','지난 대화 검색':'Search history','현재 모델':'Current model','시스템 사용량':'System usage','GPU 사용률':'GPU load','그래픽 메모리':'VRAM','시스템 RAM':'System RAM','다른 앱을 포함한 이 기기 전체 사용량입니다.':'System totals include other applications.','연결 중':'Connecting','측정 중':'Measuring','장치 전체':'Device total','측정 불가':'Unavailable','아직 저장된 대화가 없습니다. 자동 저장을 켜면 답변을 받을 때 저장됩니다.':'No conversations yet. Enable autosave to save replies.','검색 결과가 없습니다.':'No matches.',
 '메시지를 입력하세요':'Message the local model','Enter 전송 · Shift + Enter 줄바꿈':'Enter to send · Shift + Enter for a new line','보내기 ↑':'Send ↑','중지':'Stop','로컬에서 실행됩니다. 중요한 답변은 다시 확인하세요.':'Runs locally. Verify important answers.','모델 선택':'Choose model','파일 첨부':'Attach file','음성 입력':'Dictate','답변 읽기 / 정지':'Read aloud / Stop','복사':'Copy','복사됨':'Copied',
 '먼저 채팅에서 질문하고, 모델을 바꿔 같은 질문을 다시 보내세요.':'Ask in Chat, switch models, then send the same question again.','같은 질문으로 비교':'Compare replies','이전 질문을 입력창에 넣기':'Reuse last question','선택한 모델이 준비되면 보내기를 누르세요. 이전 답변은 새 대화나 새로고침 전까지 이 탭에 남습니다.':'Press Send when ready. Replies stay here until a new chat or reload.','성능 점수표':'Benchmark','RTX 4060 Ti 8GB · 문맥 4096 · 온도 0 · 모델당 1회':'RTX 4060 Ti 8GB · Context 4096 · Temperature 0 · One run each','모델':'Model','정답 / 8':'Correct / 8','생성 tok/s':'Output tok/s','문제와 정답 보기':'Original Korean test and answer key','불러오기':'Load','추가할 수 있는 모델':'More models','배포 페이지 ↗':'Download page ↗','선택됨':'Selected','선택':'Select','● 사용 중':'● Active',
 '추론 설정':'Inference settings','GPU를 자동 감지하고 사용할 수 없으면 CPU로 실행합니다. 문맥 길이를 바꾸면 엔진이 재시작됩니다.':'GPU detection is automatic with CPU fallback. Changing context restarts the engine.','문맥 길이':'Context length','Temperature · 낮을수록 답변이 일정해집니다':'Temperature · Lower values give more consistent answers','저장 및 적용':'Save and apply','음성':'Voice','이전 주소의 대화 가져오기':'Import conversations from the previous address','QOOK 백업 파일 선택':'Choose a QOOK backup','최근 실행 기록':'Recent events','질문과 답변은 기록하지 않습니다. 최근 200건까지 메모리에 보관합니다.':'The last 200 events are kept in memory. Prompts and replies are excluded.',
@@ -25,6 +25,10 @@ Object.assign(labels,{
 '로컬 읽기 실패 · 음성 팩을 확인하세요.':'Speech playback failed. Check your voice pack.',
 'UTF-8 텍스트 · 32 KiB 이하':'UTF-8 text · 32 KiB or less'
 })
+Object.assign(labels,{
+'더보기 ⌄':'More ⌄','모델 안내 ↗':'Model details ↗','단일 파일 편집':'Single file','프로젝트 모드':'Project mode','프로젝트 연결':'Connect a project','앱이 실행되는 PC에서 신뢰하는 프로젝트만 선택하세요. 폴더 선택창의 ID와 화면의 ID가 같은지 확인하세요.':'Choose a trusted project on the host. Match the picker ID with the one shown here.',
+'Windows 폴더 선택':'Open Windows folder','서버 코드 연결':'Pair with server','다시 분석':'Rescan','프로젝트 파일':'Project files','AI 구조 분석 · 파일 추천':'Analyze & suggest files','선택 파일 읽기':'Read selected','선택 해제':'Clear selection','생성·수정할 경로 (한 줄에 하나)':'Target paths (one per line)','여러 파일 수정안 생성':'Generate drafts','직접 편집':'Edit manually','선택한 변경 저장':'Save selected changes','저장한 파일을 대상으로 실행합니다. 명령은 현재 계정 권한으로 프로젝트 밖에도 접근할 수 있습니다.':'Commands use saved files and your account permissions. They can access paths outside the project.','실행':'Run','결과를 작업 요청에 추가':'Add output to task'
+})
 const fragments={'모델 준비 완료':'Model ready','코딩 특화':'Coding','이전 모델 복구':'Restoring previous model','설정 확인 필요':'Check settings','생성 설정 적용':'Generation settings applied','설정 저장 실패':'Settings save failed','로딩 실패':'Load failed','엔진 종료':'Engine stopped','다시 불러오세요':'Reload the model','생성 중단':'Generation stopped','생성 실패':'Generation failed','생성 완료':'Generation complete','생성 시작':'Generation started','음성 변환 실패':'Transcription failed','모델 미선택':'No model','장치 전체':'Device total','개발사 미확인':'Unknown developer','국가 미확인':'Unknown country','출시월 미확인':'Unknown release date','미분류':'Unclassified','약관 미확인':'Review terms','토큰 미보고':'Tokens unavailable','출력 한도 도달':'Output limit reached','GPU 측정 불가':'GPU unavailable','영국 연구 거점':'UK research hub','대한민국':'South Korea','미국':'USA','중국':'China','프랑스':'France','LG AI연구원':'LG AI Research','별도 약관':'custom terms','코딩 사례':'Coding tests','상업 이용 별도 허가':'Commercial license required','코딩':'Coding','대화 기록':'History','대화 누적':'Total','직전 입력':'last input','토큰':'tokens','입력':'input','출력':'output','합계':'total','로컬':'Local','설치 ':'Installed ','전체':'total','준비':'Ready','생성 중':'Generating','로딩':'Loading','오류':'Error','대기':'Idle','실행 장치 자동 감지':'Detecting device','관리자 시작':'Host started','문맥':'context'}
 function tr(text){
  if(!english)return text
@@ -44,11 +48,11 @@ function tr(text){
 const originalUI=new WeakMap()
 function translateUI(n){
  if(n.nodeType===1){
-  if(n.matches('script,style,textarea,code,#files,#cwd,#agentStatus,#items button,#threads option:not([value=""])'))return
+  if(n.matches('script,style,textarea,code,#rootPath,#tree,#analysis,#sources pre,#patches summary,#console,#projectStatus,#files,#cwd,#agentStatus,#items button,#threads option:not([value=""])'))return
   for(const child of n.childNodes)translateUI(child)
  }else if(n.nodeType===3&&n.parentElement){
   const e=n.parentElement
-  if(e.closest('script,style,textarea,code,#files,#cwd,#agentStatus,#items button,#threads option:not([value=""])')||e.closest('.msg,#results')&&!e.matches('button,.meta'))return
+  if(e.closest('script,style,textarea,code,#rootPath,#tree,#analysis,#sources pre,#patches summary,#console,#projectStatus,#files,#cwd,#agentStatus,#items button,#threads option:not([value=""])')||e.closest('.msg,#results')&&!e.matches('button,.meta'))return
   const raw=originalUI.get(n)??n.data
   if(!/[가-힣]/.test(raw))return
   originalUI.set(n,raw)

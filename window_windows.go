@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
+	"os"
 	"os/exec"
+	"strconv"
 	"syscall"
 	"unsafe"
 )
@@ -26,4 +29,19 @@ func ramMiB() [2]uint64 {
 		return [2]uint64{}
 	}
 	return [2]uint64{(m.Total - m.Available) >> 20, m.Total >> 20}
+}
+
+func projectShell(ctx context.Context, line string) *exec.Cmd {
+	base := os.Getenv("SystemRoot") + "\\System32\\"
+	c := exec.CommandContext(ctx, base+"WindowsPowerShell\\v1.0\\powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $ErrorActionPreference='Stop'; "+line+"\nif($null -ne $LASTEXITCODE){exit $LASTEXITCODE}")
+	hideWindow(c)
+	c.Cancel = func() error {
+		k := exec.Command(base+"taskkill.exe", "/T", "/F", "/PID", strconv.Itoa(c.Process.Pid))
+		hideWindow(k)
+		if k.Run() != nil {
+			return c.Process.Kill()
+		}
+		return nil
+	}
+	return c
 }

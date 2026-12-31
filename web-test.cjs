@@ -6,6 +6,7 @@ async function run(){
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']})
  try{
  const c=await browser.newContext({viewport:{width:1280,height:800},permissions:['clipboard-read','clipboard-write'],serviceWorkers:'block'})
+ await c.addInitScript(()=>localStorage.setItem('qook-close-ask','off'))
  const blocked=[],errors=[]
  await c.route('**/*',r=>{
    if(new URL(r.request().url()).origin===origin)return r.continue()

@@ -33,6 +33,12 @@ var languageScript string
 //go:embed agent.js
 var agentScript string
 
+//go:embed project.js
+var projectScript string
+
+//go:embed quit.js
+var quitScript string
+
 const addr = "127.0.0.1:17831"
 
 type Config struct {
@@ -226,11 +232,19 @@ func api(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(403)
 		return
 	}
+	if r.URL.Path == "/api/presence" {
+		presence.ServeHTTP(w, r)
+		return
+	}
 	if r.URL.Path == "/api/speech" {
 		speech(w, r)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if r.URL.Path == "/api/project" {
+		project.ServeHTTP(w, r)
+		return
+	}
 	var c Config
 	var msgs []Message
 	if r.Method == "POST" {
@@ -274,10 +288,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/api/shutdown":
-		select {
-		case quit <- os.Interrupt:
-		default:
-		}
+		requestQuit()
 	case "/api/load":
 		if strings.HasPrefix(strings.ToLower(c.Model), "phi-3-mini-4k") && c.Context > 4096 {
 			c.Context = 4096
@@ -380,7 +391,25 @@ func main() {
 		serveExport()
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript, 1)
+	if len(os.Args) == 2 && os.Args[1] == "--stop" {
+		if err := stopRunning(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println("QOOK 종료 요청 완료")
+		return
+	}
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+projectScript+"\n"+quitScript, 1)
+	if len(os.Args) > 1 && os.Args[1] == "--project" {
+		if len(os.Args) != 3 {
+			startupError("Usage: qook-llm-host --project PATH")
+			return
+		}
+		if err := project.connect(os.Args[2]); err != nil {
+			startupError(err.Error())
+			return
+		}
+	}
 	exe, _ := os.Executable()
 	if os.Chdir(filepath.Dir(exe)) != nil {
 		startupError("실행 파일 폴더를 열 수 없습니다.")
@@ -390,12 +419,19 @@ func main() {
 	os.MkdirAll("models", 0700)
 	l, e := net.Listen("tcp4", addr)
 	if e != nil {
+		if project.root != nil {
+			startupError("Stop QOOK before using --project")
+			return
+		}
 		if alreadyRunning() {
 			openApp()
 		} else {
 			startupError("포트 17831을 사용할 수 없습니다. 다른 프로그램의 사용 여부를 확인하세요.")
 		}
 		return
+	}
+	if project.root != nil {
+		fmt.Println("Project:", project.location, "\nCode Agent pairing code:", project.pair)
 	}
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	lock.Lock()

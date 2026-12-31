@@ -83,7 +83,7 @@ If you have only the Linux binary and setup script, follow the online setup in s
 
 ## 4. Build from source
 
-Install Go 1.23 or newer and open the repository root. Keep the app closed during setup. Omitting the prebuilt option runs the tests and builds the executable.
+Install Go 1.25 or newer and open the repository root. Keep the app closed during setup. Omitting the prebuilt option runs the tests and builds the executable.
 
 ### Windows
 
@@ -123,3 +123,23 @@ $env:CGO_ENABLED="0"
 - On Ubuntu, run LD_LIBRARY_PATH=runtime/linux ldd runtime/linux/llama-server and check for missing libraries. Install libgomp1 if libgomp.so.1 is missing.
 - If a checksum differs, verify the download source and revision. Setup keeps existing files with mismatched hashes untouched.
 - If memory or context runs out, try a smaller model or a new conversation. Wait for generation to finish before switching models.
+
+## Connect a Code Agent project
+
+Project mode accesses files on the machine running QOOK. Choose a trusted personal project. Commands and test scripts run with your account permissions and can access the network and files outside the project. Run QOOK as a regular user.
+
+On Windows, choose Code Agent next to Chat and select Open Windows folder. Approve the folder only if the picker ID matches the browser ID. The picker opens on the Windows host even when you connect remotely.
+
+For a server or command-line session, stop the running app first. Run one of these commands with your actual project path.
+
+~~~powershell
+.\qook-llm-host.exe --project "C:\work\sample"
+~~~
+
+~~~bash
+./qook-llm-host --project /home/user/sample
+~~~
+
+Choose Code Agent and Pair with server. Enter the one-time code from the QOOK terminal. Keep it private. One project and one tab can connect at a time. Restart the CLI host for a new code after a disconnect or reload.
+
+Select files to read or enter a task and choose Analyze & suggest files. Check the suggested relative paths, one per line. Review drafts against originals and save before running tests. Save your changes and choose Exit in the top right to stop the engine and server. Closing the browser tab leaves the host running.

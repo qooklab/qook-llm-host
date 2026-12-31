@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func hideWindow(c *exec.Cmd) {}
@@ -30,4 +32,11 @@ func ramMiB() [2]uint64 {
 		return [2]uint64{}
 	}
 	return [2]uint64{(t - a) / 1024, t / 1024}
+}
+
+func projectShell(ctx context.Context, line string) *exec.Cmd {
+	c := exec.CommandContext(ctx, "/bin/sh", "-c", line)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
+	return c
 }

@@ -1,7 +1,7 @@
 // Browser-owned handles only. The model never selects a path or performs a write.
 ;(()=>{
 let dirs=[],base=null,source='',controller=null,locked=false
-$('agentPick').onclick=()=>{returnAgent=true;tabs[2].click()}
+
 const ui=(ko,en)=>english?en:ko
 const status=s=>$('agentStatus').textContent=s
 const dirty=()=>$('draft').value!==source
@@ -83,7 +83,7 @@ $('writeCode').onclick=()=>run(async()=>{
 })
 $('cancelGen').onclick=()=>controller?.abort()
 $('generate').onclick=async()=>{
- if(locked||active||voiceBusy||data?.state!=='준비')return status(ui('모델 준비 후 다시 시도하세요.','Wait for the model to be ready.'))
+ if(locked||active||agentBusy||voiceBusy||data?.state!=='준비')return status(ui('모델 준비 후 다시 시도하세요.','Wait for the model to be ready.'))
  let name
  try{name=nameCheck()}catch(e){return status(e.message)}
  const task=$('task').value.trim(),input=$('draft').value

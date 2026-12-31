@@ -135,7 +135,7 @@ form.onsubmit=async e=>{
   if(bytes>1500000)break
   messages.unshift(...pair)
  }
- active=new AbortController();$('send').textContent='중지'
+ cue('send');active=new AbortController();$('send').textContent='중지'
  for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','q'])$(id).disabled=true
  $('intro').hidden=true;$('q').value='';note('')
  const mine=bubble(text,'mine'),answer=bubble('생성 중…')
@@ -163,7 +163,7 @@ form.onsubmit=async e=>{
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
    dropped?'이전 '+dropped+'쌍 제외':'',limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
   const t={question:text,answer:out,info,usage}
-  turns.push(t);renderAnswer(answer,t);metrics();scrollDown()
+  cue("arrive");turns.push(t);renderAnswer(answer,t);metrics();scrollDown()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false
   const card=node('article','','msg');renderAnswer(card,t);$('results').prepend(card)
@@ -172,6 +172,7 @@ form.onsubmit=async e=>{
  }catch(err){
   if(!out){answer.remove();mine.remove();$('q').value=text;$('intro').hidden=turns.length>0}
   else answer.textContent=out+'\n[미완료 · 기록 제외]'
+  if(err.name!=='AbortError')cue('error')
   note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
  }finally{
   active=null;$('send').textContent='보내기 ↑'
@@ -196,7 +197,7 @@ const catalog=[
  {pattern:/qwen2[.]5-coder-3b-instruct/i,name:'Qwen2.5-Coder 3B',by:'Alibaba · Qwen Team',country:'중국',date:'2024.11',level:'코딩 · 경량',work:'7B와 코드 생성 비교',link:'Qwen/Qwen2.5-Coder-3B-Instruct-GGUF'}
 ]
 let libraryState=''
-$('quick').onclick=$('pick').onclick=$('conn').onclick=()=>tabs[2].click()
+$('pick').onclick=$('conn').onclick=()=>tabs[2].click()
 function renderLibrary(d,busy){
  $('status').textContent='로컬 · '+d.state
  $('quick').textContent=(catalog.find(m=>m.pattern.test(d.config.Model))?.name||'모델 선택')+' ⌄'
@@ -309,3 +310,117 @@ $('importHistory').onchange=async e=>{
 }
 
 openHistory().finally(()=>{sync();timer=setInterval(sync,1500)})
+
+// Keep the current conversation and unsent text during an inline model change.
+;(()=>{
+ const panel=$('modelMenu'),list=$('modelChoices')
+ let anchor
+ function position(){
+ if(!panel.matches(':popover-open'))return
+ const r=anchor.getBoundingClientRect(),gap=8
+ const up=r.top>innerHeight-r.bottom
+ panel.style.maxHeight=Math.max(100,(up?r.top:innerHeight-r.bottom)-20)+'px'
+ panel.style.left=Math.max(8,Math.min(r.left,innerWidth-panel.offsetWidth-8))+'px'
+ panel.style.top=(up?r.top-panel.offsetHeight-gap:r.bottom+gap)+'px'
+ }
+ panel.addEventListener('toggle',e=>{
+ const opened=e.newState==='open'
+ anchor?.setAttribute('aria-expanded',String(opened))
+ if(opened){
+ position()
+ const current=list.querySelector('[aria-pressed=true]')||list.firstElementChild
+ current?.focus({preventScroll:true})
+ if(current)list.scrollTop=current.offsetTop-list.clientHeight/2
+ }
+ })
+ panel.onkeydown=e=>{
+ if(!['ArrowDown','ArrowUp'].includes(e.key))return
+ const buttons=[...list.querySelectorAll('button')]
+ if(!buttons.length)return
+ e.preventDefault()
+ buttons[(buttons.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus()
+ }
+ window.addEventListener('resize',position)
+ $('modelDetails').onclick=()=>{panel.hidePopover();returnAgent=anchor!==$('quick');tabs[2].click()}
+ let switching=false
+ const busy=()=>!data||active||agentBusy||voiceBusy||switching||['로딩','생성 중'].includes(data.state)
+ for(const id of ['quick','agentPick','projectPick']){
+ const trigger=$(id)
+ trigger.setAttribute('aria-haspopup','dialog')
+ trigger.setAttribute('aria-expanded','false')
+ trigger.setAttribute('aria-controls','modelMenu')
+ trigger.onclick=()=>{
+ if(panel.matches(':popover-open')){panel.hidePopover();return}
+ if(!data)return
+ anchor=trigger
+ list.replaceChildren()
+ for(const file of data.models){
+ const m=catalog.find(x=>x.pattern.test(file))
+ const b=node('button',''),current=file===data.config.Model
+ b.type='button';b.title=file;b.setAttribute('aria-pressed',String(current))
+ const label=node('span','')
+ label.append(node('strong',m?.name||file),node('small',m?m.by+' · '+m.level:'GGUF'))
+ b.append(label,node('span',current?'✓':''))
+ b.onclick=async()=>{
+ if(current&&data.state==='준비'){panel.hidePopover();return}
+ if(busy()){note(english?'Wait until the current task finishes.':'현재 작업이 끝난 후 전환하세요.');panel.hidePopover();return}
+ panel.hidePopover()
+ switching=true;$('send').disabled=true
+ try{
+ await api('load',{...data.config,Model:file})
+ $('model').value=file
+ note('')
+ await sync()
+ }catch(e){note(e.message)}finally{switching=false;anchor.focus({preventScroll:true})}
+ }
+ list.append(b)
+ }
+ panel.showPopover();position()
+ }
+ }
+})()
+
+// Short interface feedback, synthesized locally after a user gesture.
+const cue=(()=>{
+ const button=$('sound')
+ let enabled=true,ctx
+ try{enabled=localStorage.getItem('qook-sound')!=='off'}catch{}
+ const shapes={
+  press:[680,490,.038,.032],toggle:[500,880,.08,.038],
+  navigate:[350,540,.09,.036],send:[400,960,.12,.044],
+  arrive:[810,1010,.19,.043],transfer:[470,720,.14,.04],error:[310,175,.19,.05]
+ }
+ function paint(){
+  button.setAttribute('aria-pressed',String(enabled))
+  button.title=button.getAttribute('aria-label')+' · '+(enabled?'ON':'OFF')
+ }
+ function play(name){
+  if(!enabled||!window.AudioContext||voiceBusy)return
+  try{
+   ctx??=new AudioContext()
+   if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+   const [from,to,duration,level]=shapes[name]
+   const osc=ctx.createOscillator(),gain=ctx.createGain(),now=ctx.currentTime
+   osc.frequency.setValueAtTime(from,now)
+   osc.frequency.exponentialRampToValueAtTime(to,now+duration)
+   gain.gain.setValueAtTime(0,now)
+   gain.gain.linearRampToValueAtTime(level,now+.006)
+   gain.gain.exponentialRampToValueAtTime(.0001,now+duration)
+   osc.connect(gain).connect(ctx.destination)
+   osc.start(now);osc.stop(now+duration+.005)
+  }catch{} // Unsupported audio must not interrupt a task.
+ }
+ button.onclick=()=>{
+  enabled=!enabled
+  try{localStorage.setItem('qook-sound',enabled?'on':'off')}catch{}
+  paint();play('toggle')
+ }
+ $('lang').addEventListener('click',paint)
+ document.addEventListener('click',e=>{
+  const b=e.target.closest('button,summary,input[type=checkbox]')
+  if(!b||b.disabled||['sound','send','mic'].includes(b.id))return
+  play(b.closest('nav')?'navigate':b.matches('#night,#lang,input')?'toggle':b.closest('#modelChoices')?'transfer':'press')
+ },true)
+ paint()
+ return play
+})()
