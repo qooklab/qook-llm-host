@@ -1,7 +1,7 @@
 // Run with Node and a disposable headless Chrome profile against the local app.
 const {chromium}=require('./.tools/web-test/node_modules/playwright-core')
 const assert=require('node:assert/strict')
-const origin='http://127.0.0.1:17831'
+const origin=process.env.QOOK_URL||'http://127.0.0.1:17831'
 async function run(){
  const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']})
  try{

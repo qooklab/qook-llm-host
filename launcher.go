@@ -24,6 +24,13 @@ func alreadyRunning() bool {
 	b, _ := io.ReadAll(io.LimitReader(r.Body, 1024))
 	return r.StatusCode == 200 && bytes.Contains(b, []byte("<title>QOOK · 로컬 채팅</title>"))
 }
+
+// showApp opens the page from the tray icon, whatever the start arguments were.
+func showApp() {
+	if runtime.GOOS == "windows" {
+		exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", "http://"+addr).Run()
+	}
+}
 func openApp() {
 	fmt.Println("http://" + addr)
 	if runtime.GOOS == "windows" && len(os.Args) == 1 {

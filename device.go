@@ -56,18 +56,40 @@ func engineEnv(binary string) []string {
 	return env
 }
 
+// gpuRank puts discrete cards ahead of the integrated graphics of a laptop.
+func gpuRank(name string) int {
+	low := strings.ToLower(name)
+	for _, k := range []string{"nvidia", "geforce", "quadro", "radeon rx", "radeon pro", "arc a", "arc b", "arc(tm) a", "arc(tm) b"} {
+		if strings.Contains(low, k) {
+			return 2
+		}
+	}
+	for _, k := range []string{"intel", "radeon graphics", "radeon(tm) graphics"} {
+		if strings.Contains(low, k) {
+			return 0
+		}
+	}
+	return 1
+}
+
 func chooseGPU(out string) (string, string) {
+	id, best, rank := "", "", -1
 	for _, m := range adapter.FindAllStringSubmatch(out, -1) {
-		name := strings.TrimSpace(strings.Split(m[2], " (")[0])
+		// The trailing "(8188 MiB, ...)" is not part of the name.
+		name := m[2]
+		if i := strings.LastIndex(name, " ("); i > 0 && strings.Contains(name[i:], "MiB") {
+			name = name[:i]
+		}
+		name = strings.TrimSpace(name)
 		low := strings.ToLower(name)
 		if strings.Contains(low, "llvmpipe") || strings.Contains(low, "swiftshader") || strings.Contains(low, "lavapipe") || strings.Contains(low, "software") || strings.Contains(low, "microsoft basic") {
 			continue
 		}
-		if name != "" {
-			return m[1], name
+		if name != "" && gpuRank(name) > rank {
+			id, best, rank = m[1], name, gpuRank(name)
 		}
 	}
-	return "", ""
+	return id, best
 }
 
 func detectGPU() (string, string) {

@@ -31,6 +31,7 @@ var project workspace
 type change struct{ Path, Version, Text string }
 type projectRequest struct {
 	Action, Code, Command string
+	Remember              bool
 	Paths                 []string
 	Files                 []change
 }
@@ -71,6 +72,8 @@ func (p *workspace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
+	// A browser that paired, by dialog or by code, may reopen the folder later.
+	q.Remember = true
 	if !p.mu.TryLock() {
 		http.Error(w, "Project busy", 409)
 		return
@@ -111,10 +114,28 @@ if($d.ShowDialog($top) -eq 'OK'){[Console]::Write($d.SelectedPath)}`)
 		q.Action = "pair"
 		q.Code = p.pair
 	}
+	if q.Action == "resume" {
+		folder, err := recall(q.Code)
+		if err != nil {
+			return nil, err
+		}
+		if err := p.connect(folder); err != nil {
+			return nil, err
+		}
+		q.Action = "pair"
+		q.Code = p.pair
+		q.Remember = true
+	}
 	if q.Action == "pair" && p.pair != "" && q.Code == p.pair {
 		p.secret = random()
 		p.pair = ""
-		return map[string]string{"key": p.secret, "root": p.location, "os": runtime.GOOS}, nil
+		reply := map[string]string{"key": p.secret, "root": p.location, "os": runtime.GOOS}
+		if q.Remember {
+			if resume, err := remember(p.location); err == nil {
+				reply["resume"] = resume
+			}
+		}
+		return reply, nil
 	}
 	if key == "" || p.secret != key || p.root == nil {
 		return nil, errors.New("Connect the project first")
@@ -124,7 +145,17 @@ if($d.ShowDialog($top) -eq 'OK'){[Console]::Write($d.SelectedPath)}`)
 		p.secret = ""
 		p.root.Close()
 		p.root = nil
+		os.Remove(rememberFile)
 		return true, nil
+	case "delete":
+		// Only undoes a file this session created: the content must still match.
+		if len(q.Files) != 1 || q.Files[0].Version == "" {
+			return nil, errors.New("Choose one unchanged file")
+		}
+		if err := checkSource(p.root, q.Files[0]); err != nil {
+			return nil, err
+		}
+		return true, p.root.Remove(q.Files[0].Path)
 	case "scan":
 		return scanProject(p.root)
 	case "search":
@@ -153,6 +184,31 @@ if($d.ShowDialog($top) -eq 'OK'){[Console]::Write($d.SelectedPath)}`)
 		return runProject(ctx, p.location, q.Command)
 	}
 	return nil, errors.New("Unknown action")
+}
+
+// The folder dialog is the user's consent, so only the browser that went through
+// it receives a key to reopen the folder. The host keeps just the key's hash.
+var rememberFile = "config/project.json"
+
+type remembered struct{ Folder, Hash string }
+
+func keyHash(key string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(key))) }
+
+func remember(folder string) (string, error) {
+	key := random()
+	b, err := json.Marshal(remembered{folder, keyHash(key)})
+	if err != nil {
+		return "", err
+	}
+	return key, os.WriteFile(rememberFile, b, 0600)
+}
+func recall(key string) (string, error) {
+	var r remembered
+	b, err := os.ReadFile(rememberFile)
+	if err != nil || json.Unmarshal(b, &r) != nil || key == "" || r.Hash != keyHash(key) {
+		return "", errors.New("Choose the project folder again")
+	}
+	return r.Folder, nil
 }
 func excluded(name string) bool {
 	n := strings.ToLower(name)

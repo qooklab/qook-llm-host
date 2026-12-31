@@ -48,11 +48,11 @@ function tr(text){
 const originalUI=new WeakMap()
 function translateUI(n){
  if(n.nodeType===1){
-  if(n.matches('script,style,textarea,code,#projectStatus,#files,#cwd,#agentStatus,#agentLog,#rootPath,#overview,#items button,#threads option:not([value=""])'))return
+  if(n.matches('script,style,textarea,code,#projectStatus,#files,#cwd,#agentStatus,#agentLog,#rootPath,#overview,#resumeProject,#items button,#threads option:not([value=""])'))return
   for(const child of n.childNodes)translateUI(child)
  }else if(n.nodeType===3&&n.parentElement){
   const e=n.parentElement
-  if(e.closest('script,style,textarea,code,#projectStatus,#files,#cwd,#agentStatus,#agentLog,#rootPath,#overview,#items button,#threads option:not([value=""])')||e.closest('.msg,#results')&&!e.matches('button,.meta'))return
+  if(e.closest('script,style,textarea,code,#projectStatus,#files,#cwd,#agentStatus,#agentLog,#rootPath,#overview,#resumeProject,#items button,#threads option:not([value=""])')||e.closest('.msg,#results')&&!e.matches('button,.meta'))return
   const raw=originalUI.get(n)??n.data
   if(!/[가-힣]/.test(raw))return
   originalUI.set(n,raw)

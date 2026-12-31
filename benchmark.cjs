@@ -1,6 +1,6 @@
 const fs=require('node:fs')
 ;(async()=>{
-const base='http://127.0.0.1:17831',key=(await(await fetch(base)).text()).match(/sessionToken='([^']+)'/)[1]
+const base=process.env.QOOK_URL||'http://127.0.0.1:17831',key=(await(await fetch(base)).text()).match(/sessionToken='([^']+)'/)[1]
 async function api(n,b){
  const r=await fetch(base+'/api/'+n,{headers:{'X-Qook':key,'Content-Type':'application/json'},method:b?'POST':'GET',body:JSON.stringify(b)})
  if(!r.ok)throw Error(n+r.status)

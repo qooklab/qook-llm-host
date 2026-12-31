@@ -97,15 +97,36 @@ function codeBlock(parent,lang,code){
   catch{const range=document.createRange();range.selectNodeContents(body);getSelection().removeAllRanges();getSelection().addRange(range);button.textContent='Ctrl+C'}
  }
 }
+// Markdown subset built from DOM nodes only: fences, headings, lists and tables.
+function markdown(parent,text){
+ text.split(/\x60{3}/).forEach((s,i)=>{
+  if(i%2){const pos=s.indexOf('\n');codeBlock(parent,pos<0?'':s.slice(0,pos).trim(),s.slice(pos+1));return}
+  const lines=s.split('\n'),cells=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim())
+  let list=null
+  for(let k=0;k<lines.length;k++){
+   const line=lines[k]
+   if(line.includes('|')&&/^\s*\|?\s*:?-{3,}[\s:|-]*$/.test(lines[k+1]||'')){
+    const table=node('table','','md'),row=(l,tag)=>{const tr=node('tr','');for(const c of cells(l)){const td=node(tag,'');inline(td,c);tr.append(td)}table.append(tr)}
+    row(line,'th');k+=2
+    while(k<lines.length&&lines[k].includes('|'))row(lines[k++],'td')
+    k--;parent.append(table);list=null;continue
+   }
+   const item=line.match(/^\s*(?:[-*+]|(\d+)[.)])\s+(.*)/)
+   if(item){
+    const tag=item[1]?'ol':'ul'
+    if(list?.localName!==tag){list=node(tag,'','md');if(item[1])list.start=+item[1];parent.append(list)}
+    const li=node('li','');inline(li,item[2]);list.append(li);continue
+   }
+   if(list&&!line.trim())continue
+   list=null
+   const h=line.match(/^#{1,5}\s+(.*)/),p=node(h?'h3':'div','')
+   inline(p,h?h[1]:line||'\u00a0');parent.append(p)
+  }
+ })
+}
 function renderAnswer(parent,t){
  parent.replaceChildren()
- t.answer.split(/\x60{3}/).forEach((s,i)=>{
-  if(i%2){const pos=s.indexOf('\n');codeBlock(parent,pos<0?'':s.slice(0,pos).trim(),s.slice(pos+1));return}
-  s.split('\n').forEach(line=>{
-   const h=line.match(/^#{1,5}\s+(.*)/)
-   const p=node(h?'h3':'div','');inline(p,h?h[1]:line||'\u00a0');parent.append(p)
-  })
- })
+ markdown(parent,t.answer)
  parent.append(node('small',t.info,'meta'))
  const read=node('button','답변 읽기 / 정지','read');read.onclick=()=>speak(t.answer);parent.append(read)
 }

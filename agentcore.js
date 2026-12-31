@@ -14,7 +14,11 @@ function parseAction(reply){
  if(tool==='run'&&!arg)action.arg=(body.split('\n').find(l=>l.trim()&&!/^\s*\x60{3}/.test(l))||'').trim()
  if(tool==='edit'){
   const hunk=/^<{5,}[^\n]*\n([\s\S]*?)^={5,}[^\n]*\n([\s\S]*?)^>{5,}[^\n]*$/gm
-  action.hunks=[...body.matchAll(hunk)].map(x=>({search:x[1].replace(/\n$/,''),replace:x[2].replace(/\n$/,'')}))
+  // The requested form is a pair of fences; conflict markers are accepted too.
+  const fenced=/^\x60{3}old[^\n]*\n([\s\S]*?)^\x60{3}[ \t]*\n\s*^\x60{3}new[^\n]*\n([\s\S]*?)^\x60{3}[ \t]*$/gm
+  let found=[...body.matchAll(fenced)]
+  if(!found.length)found=[...body.matchAll(hunk)]
+  action.hunks=found.map(x=>({search:x[1].replace(/\n$/,''),replace:x[2].replace(/\n$/,'')}))
  }
  if(tool==='write'){
   // Markdown may contain its own fences, so take everything up to the last one.
@@ -28,7 +32,7 @@ function parseAction(reply){
 // Each SEARCH must point at exactly one place. Indentation drift is tolerated
 // only when the trimmed lines still identify a single block.
 function applyEdits(text,hunks){
- if(!hunks.length)throw Error('No SEARCH/REPLACE block found.')
+ if(!hunks.length)throw Error('No old/new block found.')
  for(const {search,replace} of hunks){
   if(!search){
    if(text)throw Error('SEARCH is empty but the file is not.')

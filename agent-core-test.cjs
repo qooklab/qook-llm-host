@@ -16,6 +16,8 @@ assert.deepEqual(plain(parseAction('Let me look.\n\x60\x60\x60\n@read \x60./src/
 assert.equal(parseAction('@run\n\x60\x60\x60sh\ngo test ./...\n\x60\x60\x60').arg,'go test ./...')
 const edit=parseAction('@edit a.py\n<<<<<<< SEARCH\nx=1\n=======\nx=2\n>>>>>>> REPLACE\n')
 assert.deepEqual(plain(edit.hunks),[{search:'x=1',replace:'x=2'}])
+const fences=parseAction('@edit a.py\n\x60\x60\x60old\nx=1\n\x60\x60\x60\n\x60\x60\x60new\nx=2\n\x60\x60\x60')
+assert.deepEqual(plain(fences.hunks),[{search:'x=1',replace:'x=2'}])
 assert.equal(parseAction('@write a.py\n\x60\x60\x60python\nprint(1)\n\x60\x60\x60\nThat is all.').content,'print(1)\n')
 assert.deepEqual(plain(parseRange('a.go:10-20')),{path:'a.go',from:10,to:20})
 
@@ -25,7 +27,7 @@ assert.equal(applyEdits('',[{search:'',replace:'new'}]),'new\n')
 assert.throws(()=>applyEdits('x\nx',[{search:'x',replace:'y'}]),/several/)
 assert.throws(()=>applyEdits('x',[{search:'z',replace:'y'}]),/not found/)
 assert.throws(()=>applyEdits('x',[{search:'',replace:'y'}]),/not empty|is not/)
-assert.throws(()=>applyEdits('x',[]),/No SEARCH/)
+assert.throws(()=>applyEdits('x',[]),/No old/)
 
 assert.deepEqual(plain(diffLines('a\nb\nc','a\nB\nc')),[[' ','a'],['-','b'],['+','B'],[' ','c']])
 

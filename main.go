@@ -33,6 +33,9 @@ var languageScript string
 //go:embed agent.js
 var agentScript string
 
+//go:embed agent.gbnf
+var agentGrammar string
+
 //go:embed agentcore.js
 var agentCoreScript string
 
@@ -42,7 +45,7 @@ var projectScript string
 //go:embed quit.js
 var quitScript string
 
-const addr = "127.0.0.1:17831"
+var addr = "127.0.0.1:17831"
 
 type Config struct {
 	Model       string
@@ -88,7 +91,7 @@ func models() []string {
 	return out
 }
 func valid(c Config) bool {
-	if c.Temperature < 0 || c.Temperature > 2 || (c.Context != 1024 && c.Context != 2048 && c.Context != 4096 && c.Context != 8192) {
+	if c.Temperature < 0 || c.Temperature > 2 || (c.Context != 1024 && c.Context != 2048 && c.Context != 4096 && c.Context != 8192 && c.Context != 16384) {
 		return false
 	}
 	for _, m := range models() {
@@ -356,7 +359,11 @@ func api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("X-Dropped-Pairs", fmt.Sprint(skip))
-		b, _ := json.Marshal(map[string]any{"messages": msgs[2*skip:], "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": temperature})
+		body := map[string]any{"messages": msgs[2*skip:], "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": temperature}
+		if r.URL.Query().Get("agent") == "1" {
+			body["grammar"] = agentGrammar
+		}
+		b, _ := json.Marshal(body)
 		req, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/chat/completions", bytes.NewReader(b))
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Content-Type", "application/json")
@@ -393,6 +400,32 @@ func api(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(404)
 	}
+}
+
+// startConfig returns what to load at startup. kept reports whether the saved
+// settings were used as they are.
+func startConfig(saved []byte, installed []string) (Config, bool) {
+	var c Config
+	if json.Unmarshal(saved, &c) == nil && valid(c) {
+		return c, true
+	}
+	if len(installed) == 0 {
+		return Config{}, false
+	}
+	next := cfg
+	next.Model = installed[0]
+	for _, m := range installed {
+		if strings.HasPrefix(m, "Qwen3-0.6B") {
+			next.Model = m
+			break
+		}
+	}
+	// Keep the other saved values when only the model is gone.
+	c.Model = next.Model
+	if valid(c) {
+		return c, false
+	}
+	return next, false
 }
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--export-old" {
@@ -444,31 +477,28 @@ func main() {
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	lock.Lock()
 	event("관리자 시작")
-	var c Config
-	if b, e := os.ReadFile("config/settings.json"); e == nil {
-		if json.Unmarshal(b, &c) == nil && valid(c) {
-			load(c)
-		} else {
-			os.WriteFile("config/settings.invalid-"+random()+".json", b, 0600)
-			event("설정 확인 필요")
-		}
-	} else if m := models(); len(m) > 0 {
-		c = cfg
-		c.Model = m[0]
-		for _, model := range m {
-			if strings.HasPrefix(model, "Qwen3-0.6B") {
-				c.Model = model
-				break
-			}
-		}
+	b, e := os.ReadFile("config/settings.json")
+	c, kept := startConfig(b, models())
+	if e == nil && !kept {
+		os.WriteFile("config/settings.invalid-"+random()+".json", b, 0600)
+		event("저장한 설정을 쓸 수 없어 기본 모델을 선택")
+	}
+	if c.Model != "" {
 		load(c)
 	}
 	lock.Unlock()
 	srv := http.Server{Handler: http.HandlerFunc(api), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
 	go monitor()
 	go srv.Serve(l)
+	removeTray, shown := startTray(showApp, requestQuit)
+	if shown {
+		lock.Lock()
+		event("트레이 아이콘 표시")
+		lock.Unlock()
+	}
 	openApp()
 	<-quit
+	removeTray()
 	srv.Close()
 	for {
 		lock.Lock()

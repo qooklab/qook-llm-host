@@ -1,0 +1,20 @@
+# One tool command, or a plain answer. After @edit or @write only the matching
+# body can follow, so a small model cannot stop at the command line.
+root ::= think? (command | answer)
+think ::= "<think>" [^<]* "</think>" "\n"*
+command ::= "@read " path | "@search " line | "@list" | "@run " line | edit | write
+# A path cannot hold spaces unless quoted, so a model cannot ramble on after it.
+path ::= [^ "\n]{1,200} | "\"" [^"\n]{1,200} "\""
+line ::= [^\n]{1,300}
+# Fences are the markers small models close reliably. A row cannot start with a
+# fence, so the closing one is the only way out of a block.
+edit ::= "@edit " path "\n" pair ("\n" pair)*
+pair ::= "```old\n" code "```\n```new\n" code "```"
+code ::= (([^`\n] [^\n]* | "`" ([^`\n] [^\n]*)? | "``" ([^`\n] [^\n]*)?)? "\n")*
+write ::= "@write " path "\n```" [a-z0-9]* "\n" rows "```"
+rows ::= ([^\n]* "\n")*
+answer ::= first ("\n" block)*
+# An answer opens with words, so a bare code block cannot replace a command.
+first ::= [^@<`\n] [^\n]*
+block ::= "" | [^@`\n] [^\n]* | "`" ([^`\n] [^\n]*)? | "``" ([^`\n] [^\n]*)? | fence
+fence ::= "```" [^\n]* "\n" rows "```"

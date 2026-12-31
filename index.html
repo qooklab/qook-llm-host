@@ -403,6 +403,17 @@ textarea#q,#agent #goal{resize:none}
 .grip:hover:after,.grip:focus-visible:after{background:var(--control)}
 /* The scrolling area clips outlines drawn outside a full-width field. */
 section :is(input,textarea):focus-visible{outline-offset:-2px}
+ul.md,ol.md{margin:6px 0;padding-left:24px;white-space:normal}
+table.md{border-collapse:collapse;margin:8px 0;white-space:normal;font-size:14px;display:block;overflow-x:auto}
+table.md th,table.md td{border:1px solid var(--line);padding:5px 10px;text-align:left}
+#resumeProject{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:16px}
+/* Keep the work area tall once a folder is open. */
+#agent:has(#connected:not([hidden])){padding-top:16px}
+#agent:has(#connected:not([hidden])) h2{font-size:20px}
+#agent:has(#connected:not([hidden])) .row:first-child{margin-top:0}
+#connected>.row:first-child{flex-wrap:nowrap;gap:8px;margin-top:0}
+#rootPath{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:rtl;text-align:left;unicode-bidi:plaintext}
+#connected>.row:first-child>*:not(#rootPath){flex:none}
 </style>
 <header class="bar"><div class="brand">qook<i></i><span>LLM</span></div><span class="hosted">LOCAL HOSTED</span><nav><button class="on">채팅</button><button>Code Agent</button><button id="moreNav" aria-controls="otherTabs" aria-expanded="false">더보기 ⌄</button><div id="otherTabs"><button>모델 비교</button><button>모델 안내</button><button>설정</button><button>로그</button></div></nav>
 <button class="spacer" id="conn"><span class="dots"><i style="background:#2a5bd7"></i><i style="background:#b96a12"></i><i style="background:#6f4bc4"></i><i style="background:#0b7a63"></i></span><span id="status"></span></button><button id="lang" aria-label="English / 한국어">EN</button><button id="sound" aria-label="효과음"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="mute" d="M16 10l5 5m0-5-5 5"/></svg></button><button id="night">◐ Dark</button><button id="exit"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v9M7 6a8 8 0 1 0 10 0"/></svg>종료</button></header>
@@ -419,12 +430,13 @@ section :is(input,textarea):focus-visible{outline-offset:-2px}
 <div class="choose"><select id="model" aria-label="모델"></select><button id="load" class="go">불러오기</button></div>
 <small>국가는 개발사 소재지 기준입니다. 출시월은 원본 모델 공개 기준입니다. 수준은 추천 작업을 나타내며, 코딩 점수는 이 PC에서 함수 하나를 생성해 8개 사례로 확인한 결과입니다.</small>
 <details id="more"><summary>추가할 수 있는 모델</summary><p>모델 배포 페이지에서 사용 조건을 확인하세요. 호환되는 단일 GGUF 파일을 models 폴더에 넣으면 목록에 나타납니다. 링크를 열 때만 인터넷이 필요합니다.</p><div id="ideas"></div></details>
-</section><section hidden><h2>추론 설정</h2><p>GPU를 자동 감지하고 사용할 수 없으면 CPU로 실행합니다. 문맥 길이를 바꾸면 엔진이 재시작됩니다.</p><label>문맥 길이<select id="ctx"><option>1024</option><option>2048</option><option>4096</option><option>8192</option></select></label><label>Temperature · 낮을수록 답변이 일정해집니다<br><input id="temp" type="number" min="0" max="2" step=".1"></label><button id="save" class="go">저장 및 적용</button><h3>종료</h3><label class="check"><input type="checkbox" id="closeAsk"> 창을 닫을 때 확인</label><label class="check"><input type="checkbox" id="autoExit"> 창을 모두 닫으면 서버도 종료 (약 10초 뒤)</label><p>오른쪽 위 종료 버튼, 실행 창에서 Ctrl+C, 또는 qook-llm-host --stop 명령으로도 종료할 수 있습니다.</p><h3>음성</h3><p>마이크 버튼으로 한국어를 최대 60초 녹음합니다. 앱이 실행되는 PC의 Whisper가 음성을 텍스트로 바꿉니다. 외부 음성 서비스는 사용하지 않습니다. 답변 읽기는 브라우저의 로컬 한국어 음성이 필요합니다. 같은 버튼을 다시 누르면 멈춥니다.</p><h3>이전 주소의 대화 가져오기</h3><label>QOOK 백업 파일 선택<input type="file" accept=".json" id="importHistory"></label></section>
+</section><section hidden><h2>추론 설정</h2><p>GPU를 자동 감지하고 사용할 수 없으면 CPU로 실행합니다. 문맥 길이를 바꾸면 엔진이 재시작됩니다.</p><label>문맥 길이<select id="ctx"><option>1024</option><option>2048</option><option>4096</option><option>8192</option><option>16384</option></select></label><label>Temperature · 낮을수록 답변이 일정해집니다<br><input id="temp" type="number" min="0" max="2" step=".1"></label><button id="save" class="go">저장 및 적용</button><h3>종료</h3><label class="check"><input type="checkbox" id="closeAsk"> 창을 닫을 때 확인</label><label class="check"><input type="checkbox" id="autoExit"> 창을 모두 닫으면 서버도 종료 (약 10초 뒤)</label><p>오른쪽 위 종료 버튼, 실행 창에서 Ctrl+C, 또는 qook-llm-host --stop 명령으로도 종료할 수 있습니다.</p><h3>음성</h3><p>마이크 버튼으로 한국어를 최대 60초 녹음합니다. 앱이 실행되는 PC의 Whisper가 음성을 텍스트로 바꿉니다. 외부 음성 서비스는 사용하지 않습니다. 답변 읽기는 브라우저의 로컬 한국어 음성이 필요합니다. 같은 버튼을 다시 누르면 멈춥니다.</p><h3>이전 주소의 대화 가져오기</h3><label>QOOK 백업 파일 선택<input type="file" accept=".json" id="importHistory"></label></section>
 <section hidden><h2>최근 실행 기록</h2><p>질문과 답변은 기록하지 않습니다. 최근 200건까지 메모리에 보관합니다.</p><pre id="logs"></pre></section>
 <section hidden id="agent">
 <div class="row"><h2>Code Agent</h2><button id="projectPick">모델 선택</button><button id="mode" aria-pressed="false">단일 파일 편집</button></div>
 <div id="project">
 <div id="connectPane">
+<button class="go" id="resumeProject" hidden></button>
 <h3>프로젝트 연결</h3>
 <p>앱이 실행되는 PC에서 신뢰하는 프로젝트만 선택하세요. 폴더 선택창의 ID와 화면의 ID가 같은지 확인하세요.</p>
 <div class="row"><button class="go" id="openProject">Windows 폴더 선택</button><button id="pairProject">서버 코드 연결</button></div>
