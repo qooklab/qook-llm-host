@@ -314,18 +314,23 @@ main:has(#chat:not([hidden]) #intro:not([hidden])) #mini{display:none}
 .hosted:before{content:'';width:7px;height:7px;border-radius:50%;background:#168058}
 [data-night] .hosted{background:#16362b;color:#adf5cd;border-color:#31634c}
 [data-night] .hosted:before{background:#66db9d}
-#project{position:relative}#project h3{margin-top:22px}
-#project input:not([type=checkbox]){min-width:0;flex:1;font:14px var(--mono);padding:10px 14px}
-#tree{max-height:240px;overflow:auto;border-bottom:1px solid var(--line)}
-#tree label,#patches label{display:flex;gap:9px;align-items:center;margin:0;padding:6px 0;font:14px var(--mono);cursor:pointer;overflow-wrap:anywhere}
-#tree label:hover{background:var(--subtle)}#tree input,#patches input{margin:0;accent-color:var(--accent)}
-#project details{margin:12px 0}#project summary{padding:6px 0;font-weight:600}
-#project pre{max-height:330px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
-#project #console{background:#171c1c;color:#d6f2e1;font-size:13px}
-#overview,#progress{font-size:14px}#rootPath{font-family:var(--mono);font-size:14px}
-#progress:has(#projectStatus:empty):has(button[hidden]){display:none}#progress{position:sticky;bottom:0;background:var(--paper);color:var(--ink);padding:8px 0}
-#project .editors textarea{flex:1;min-width:0}
-#project #suggestions button{font-family:var(--mono);font-size:13px}
+#project h3{margin-top:22px}
+#agent:has(#project:not([hidden]) #connected:not([hidden])){padding-bottom:0;display:flex;flex-direction:column}
+#agent[hidden]{display:none!important}
+#project:has(#connected:not([hidden])),#connected:not([hidden]){display:flex;flex-direction:column;flex:1 0 auto}
+#rootPath{font:14px var(--mono);margin-right:auto}
+#starters button{border-radius:10px}
+#agentLog .step,#agentLog .card{margin:10px 0;font-size:14px}
+#agentLog .card{border:1px solid var(--line);border-radius:12px;padding:12px}
+#agentLog summary{color:var(--muted);font-family:var(--mono)}
+#agentLog pre{max-height:320px;overflow:auto;margin:8px 0;color:var(--ink)}
+#agentLog pre.diff{white-space:pre;padding:10px 0}
+.diff span{display:block;padding:0 12px;min-width:max-content}.diff .plus{background:#23968033}.diff .minus{background:#c82e2533}.diff .gap{color:var(--muted)}
+#agentLog pre.console{background:#171c1c;color:#d6f2e1;font-size:13px}
+#agentLog pre.live{opacity:.65;font-size:13px}
+#composer{position:sticky;bottom:0;margin-top:auto;background:var(--paper);padding:8px 0 12px}
+#composer .row{margin:6px 0 0}#composer small{margin-right:auto}
+#progress{display:flex;gap:10px;align-items:center;font-size:14px}
 @media(max-width:1110px){.bar #conn{display:none}.bar #lang{margin-left:auto}}
 @media(max-width:850px){.bar nav{order:5;width:100%;justify-content:space-between;gap:6px}.bar .hosted{font-size:9px;padding:4px 6px}.bar nav button{white-space:nowrap}.bar #night{margin:0}}
 @media(max-width:380px){.bar .hosted{font-size:8px;letter-spacing:0;gap:3px}.bar .brand{font-size:25px}.bar{column-gap:5px}}
@@ -421,22 +426,11 @@ label.check{display:flex;align-items:center;gap:8px;margin:8px 0}label.check inp
 .\qook-llm-host.exe --project "C:\work\app"</pre></details>
 </div>
 <div hidden id="connected">
-<div class="row"><strong id="rootPath"></strong><button id="scan">다시 분석</button><button id="disconnect">연결 해제</button></div>
-<div id="overview"></div>
-<details open><summary>프로젝트 파일</summary><input type="search" id="filterFiles" placeholder="src/"><div id="tree"></div></details>
-<label>작업 요청<textarea id="goal" rows="3"></textarea></label>
-<div class="row"><button id="plan" class="go">AI 구조 분석 · 파일 추천</button><button id="readFiles">선택 파일 읽기</button><button id="uncheck">선택 해제</button><small id="chosen"></small></div>
-<pre id="analysis" hidden></pre>
-<div id="sources"></div>
-<label>생성·수정할 경로 (한 줄에 하나)<textarea id="targets" rows="3" placeholder="src/main.py&#10;tests/test_main.py"></textarea></label>
-<div class="row"><button id="propose" class="go">여러 파일 수정안 생성</button><button id="manual">직접 편집</button></div>
-<div id="patches"></div>
-<div class="row" hidden id="saveRow"><button id="applyFiles" class="go">선택한 변경 저장</button><button id="discardFiles">수정안 취소</button></div>
-<h3>Terminal</h3><p>저장한 파일을 대상으로 실행합니다. 명령은 현재 계정 권한으로 프로젝트 밖에도 접근할 수 있습니다.</p>
-<div class="row"><input id="command" spellcheck="false" aria-label="Terminal command"><button id="runCommand" class="go">실행</button></div>
-<div class="row" id="suggestions"></div><pre hidden id="console"></pre><button hidden id="feedback">결과를 작업 요청에 추가</button>
+<div class="row"><strong id="rootPath"></strong><small id="overview"></small><button id="newTask">새 작업</button><button id="disconnect">연결 해제</button></div>
+<div id="agentIntro"><p>하고 싶은 일을 말해 주세요. 파일은 알아서 찾아 읽고, 저장과 명령 실행은 먼저 확인받습니다.</p><div class="row" id="starters"><button>이 프로젝트의 구조를 설명해 줘</button><button>버그가 있을 만한 곳을 찾아 줘</button><button>테스트를 실행하고 결과를 알려 줘</button></div></div>
+<div id="agentLog"></div>
+<div id="composer"><div id="progress"><span id="projectStatus" role="status"></span><button id="stopProject" hidden>중지</button></div><textarea id="goal" rows="2" aria-label="작업 요청" placeholder="작업을 입력하세요"></textarea><div class="row"><small>Enter 전송 · ! 로 시작하면 명령을 바로 실행</small><button id="projectSend" class="go">보내기 ↑</button></div></div>
 </div>
-<div id="progress"><button id="stopProject" hidden>중지</button><span id="projectStatus" role="status"></span></div>
 </div>
 <div id="singleFile" hidden><div class="row"><button id="folder" class="go">폴더 선택</button><button id="release" disabled>연결 해제</button></div>
 <p>이 브라우저에서 선택한 폴더만 사용합니다. 요청과 열린 파일은 모델 서버로 전송됩니다. 비밀 정보는 제외하세요.</p>

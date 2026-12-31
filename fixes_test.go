@@ -48,6 +48,26 @@ func TestSourceLimits(t *testing.T) {
 	}
 }
 
+func TestSearch(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	for name, text := range map[string]string{"a.py": "x = 1\ndef Target():\n", ".env": "target=secret"} {
+		if err := createSource(root, change{Path: name, Text: text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hits, err := searchProject(root, "target")
+	if err != nil || len(hits) != 1 || hits[0] != "a.py:2: def Target():" {
+		t.Fatal(hits, err)
+	}
+	if _, err := searchProject(root, " "); err == nil {
+		t.Fatal("empty search")
+	}
+}
+
 // Drives /api/chat against a stand-in for llama-server.
 func TestChat(t *testing.T) {
 	var sent string

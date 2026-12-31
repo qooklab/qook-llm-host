@@ -127,6 +127,8 @@ if($d.ShowDialog($top) -eq 'OK'){[Console]::Write($d.SelectedPath)}`)
 		return true, nil
 	case "scan":
 		return scanProject(p.root)
+	case "search":
+		return searchProject(p.root, q.Command)
 	case "read":
 		if len(q.Paths) > 16 {
 			return nil, errors.New("Select up to 16 files")
@@ -229,6 +231,36 @@ func scanProject(root *os.Root) (any, error) {
 		return nil
 	})
 	return map[string]any{"names": names, "skipped": skipped, "truncated": truncated}, err
+}
+
+// searchProject returns "path:line: text" for up to 60 case-insensitive matches.
+func searchProject(root *os.Root, query string) ([]string, error) {
+	query = strings.ToLower(strings.TrimSpace(query))
+	if query == "" || len(query) > 200 {
+		return nil, errors.New("Enter a search text")
+	}
+	v, err := scanProject(root)
+	if err != nil {
+		return nil, err
+	}
+	hits := []string{}
+	for _, n := range v.(map[string]any)["names"].([]string) {
+		f, err := readSource(root, n)
+		if err != nil {
+			continue
+		}
+		for i, line := range strings.Split(f.Text, "\n") {
+			if !strings.Contains(strings.ToLower(line), query) {
+				continue
+			}
+			text := []rune(strings.TrimSpace(line))
+			hits = append(hits, fmt.Sprintf("%s:%d: %s", n, i+1, string(text[:min(len(text), 160)])))
+			if len(hits) >= 60 {
+				return hits, nil
+			}
+		}
+	}
+	return hits, nil
 }
 func readSource(root *os.Root, n string) (change, error) {
 	f := change{Path: n}

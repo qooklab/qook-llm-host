@@ -33,6 +33,9 @@ var languageScript string
 //go:embed agent.js
 var agentScript string
 
+//go:embed agentcore.js
+var agentCoreScript string
+
 //go:embed project.js
 var projectScript string
 
@@ -338,9 +341,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 			state = "준비"
 			event(fmt.Sprintf("%s · %.2fs", result, time.Since(now).Seconds()))
 		}()
-		maxOutput := 2048
+		// Code requests use the remaining context and stay close to deterministic.
+		maxOutput, temperature := 2048, cfg.Temperature
 		if r.URL.Query().Get("full") == "1" {
-			maxOutput = cfg.Context
+			maxOutput, temperature = cfg.Context, min(temperature, 0.2)
 		}
 		skip, maxOut, e := fit(msgs, cfg.Context, maxOutput, func(m []Message) (int, error) { return promptSize(ctx, m) })
 		if e != nil {
@@ -352,7 +356,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("X-Dropped-Pairs", fmt.Sprint(skip))
-		b, _ := json.Marshal(map[string]any{"messages": msgs[2*skip:], "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": cfg.Temperature})
+		b, _ := json.Marshal(map[string]any{"messages": msgs[2*skip:], "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": temperature})
 		req, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/chat/completions", bytes.NewReader(b))
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Content-Type", "application/json")
@@ -403,7 +407,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+projectScript+"\n"+quitScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+quitScript, 1)
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
 			startupError("Usage: qook-llm-host --project PATH")
