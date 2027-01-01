@@ -576,16 +576,90 @@ function listFiles(){
 el('viewFiles').onclick=()=>busy(async()=>{await scan();info=await request('index');el('fileFilter').value='';el('fileText').textContent=describe(info);listFiles();el('filesDialog').showModal()})
 el('fileFilter').oninput=listFiles
 el('filesClose').onclick=()=>el('filesDialog').close()
-el('gitDiff').onclick=()=>busy(async()=>{notes.push('I ran this myself:\n'+await own('git status --short; git diff --stat; git diff'));keep()})
-el('gitCommit').onclick=()=>busy(async()=>{
- if(data?.state!=='준비'||active||agentBusy)return status(ui('모델이 준비되지 않았습니다.','Model not ready.'))
- const changes=await own('git status --short; git diff HEAD --stat; git diff HEAD')
- status(ui('커밋 메시지를 쓰는 중…','Writing a commit message…'))
- const draft=(await ask([{role:'user',content:'Write one git commit subject line (under 70 characters) for these changes. Reply with the line only.\n'+clip(changes,Math.floor(inputBudget()*.7))}],false)).replace(/<think>[\s\S]*?<\/think>/g,'').trim().split('\n')[0].replace(/^["'\x60]+|["'\x60]+$/g,'')
- const message=prompt(ui('위 목록의 모든 변경을 커밋합니다. 메시지:','Commit every change listed above. Message:'),draft)
- if(!message)return status('')
- step(ui('커밋 ','Commit ')+message,await request('gitcommit',{Command:message}))
- await scan();status('')
+// Git: choose files, see who changed them, commit only those, push on approval.
+let git=null,gitChosen=new Set()
+const gitSay=s=>el('gitNote').textContent=s
+const gitRun=fn=>busy(async()=>{
+ gitSay('');el('gitStop').hidden=false
+ try{await fn()}catch(e){gitSay(e.name==='AbortError'?ui('중지했습니다.','Stopped.'):e.message);throw e}
+ finally{el('gitStop').hidden=true}
+})
+const gitPaths=()=>{
+ const paths=git.files.map(f=>f.path).filter(p=>gitChosen.has(p))
+ if(!paths.length)throw Error(ui('파일을 선택하세요.','Choose files first.'))
+ return paths
+}
+function gitKind(f){
+ const code=f.index==='?'?'?':f.work===' '?f.index:f.work
+ return ({'?':ui('새 파일','new'),M:ui('수정','modified'),D:ui('삭제','deleted'),R:ui('이름 변경','renamed'),A:ui('추가','added'),U:ui('충돌','conflict')}[code]||code)+(f.index!==' '&&f.index!=='?'?' · staged':'')
+}
+async function gitLoad(){
+ git=await request('git')
+ const owner={agent:'Agent',both:ui('Agent + 사용자','Agent + you'),user:ui('사용자','You')}
+ el('gitBranch').textContent=git.repo?(git.branch||'HEAD')+(git.upstream?' → '+git.upstream+' ↑'+git.ahead+' ↓'+git.behind:ui(' · 업스트림 없음',' · no upstream')):''
+ el('gitLog').textContent=git.log.join('\n')
+ const known=new Set(git.files.map(f=>f.path))
+ gitChosen=new Set([...gitChosen].filter(p=>known.has(p)))
+ el('gitList').replaceChildren(...git.files.map(f=>{
+  const row=make('div','','gitRow'),box=make('input'),b=make('button')
+  box.type='checkbox';box.checked=gitChosen.has(f.path);box.setAttribute('aria-label',f.path)
+  box.onchange=()=>box.checked?gitChosen.add(f.path):gitChosen.delete(f.path)
+  b.append(make('span',f.path),make('small',gitKind(f)+' · '+owner[f.owner]+(f.sensitive?ui(' · 비밀 값 주의',' · may hold secrets'):'')))
+  b.onclick=()=>gitRun(async()=>{el('gitText').textContent=await request('gitdiff',{Paths:[f.path]})})
+  row.append(box,b);return row
+ }))
+ if(!git.files.length)el('gitList').append(make('p',git.repo?ui('변경된 파일이 없습니다.','Nothing changed.'):ui('Git 저장소가 아닙니다.','Not a Git repository.')))
+ el('gitPushRun').disabled=!git.upstream||!git.ahead
+}
+el('viewGit').onclick=()=>busy(async()=>{
+ await gitLoad()
+ // Start with what the agent changed, so that other edits are not swept in.
+ const mine=git.files.filter(f=>f.owner==='agent'&&!f.sensitive)
+ gitChosen=new Set((mine.length?mine:git.files.filter(f=>!f.sensitive)).map(f=>f.path))
+ await gitLoad()
+ el('gitText').textContent='';gitSay('');el('gitDialog').showModal()
+})
+el('gitClose').onclick=()=>el('gitDialog').close()
+el('gitStop').onclick=()=>controller?.abort()
+el('gitRefresh').onclick=()=>gitRun(gitLoad)
+el('gitStage').onclick=()=>gitRun(async()=>{await request('gitstage',{Paths:gitPaths()});await gitLoad()})
+el('gitUnstage').onclick=()=>gitRun(async()=>{await request('gitunstage',{Paths:gitPaths()});await gitLoad()})
+el('gitNotes').onclick=()=>gitRun(async()=>{
+ const diff=await request('gitdiff',{Paths:gitPaths(),Command:'model'})
+ notes.push('These are the current changes:\n'+clip(diff,Math.floor(inputBudget()*.4)));keep()
+ gitSay(ui('다음 요청에 이 변경을 함께 보냅니다.','These changes go with your next request.'))
+})
+async function gitAsk(instruction){
+ if(data?.state!=='준비'||active||agentBusy)throw Error(ui('모델이 준비되지 않았습니다.','Model not ready.'))
+ const diff=await request('gitdiff',{Paths:gitPaths(),Command:'model'})
+ const reply=await ask([{role:'user',content:instruction+'\n'+clip(diff,Math.floor(inputBudget()*.7))}],false)
+ return reply.replace(/<think>[\s\S]*?<\/think>/g,'').trim()
+}
+el('gitDraft').onclick=()=>gitRun(async()=>{
+ gitSay(ui('커밋 메시지를 쓰는 중…','Writing a commit message…'))
+ const draft=await gitAsk('Write one git commit subject line (under 70 characters) for this diff. Reply with the line only.')
+ el('gitMessage').value=draft.split('\n')[0].replace(/^["'\x60]+|["'\x60]+$/g,'');gitSay('')
+})
+el('gitReview').onclick=()=>gitRun(async()=>{
+ gitSay(ui('변경을 검토하는 중…','Reviewing the changes…'))
+ el('gitText').textContent=await gitAsk('Review this diff. List likely bugs and risks with the file and line, most serious first. If you see none, say so. Answer in '+(english?'English':'Korean (한국어)')+'.');gitSay('')
+})
+el('gitCommitRun').onclick=()=>gitRun(async()=>{
+ const message=el('gitMessage').value.trim(),paths=gitPaths()
+ if(!message)throw Error(ui('커밋 메시지를 입력하세요.','Enter a commit message.'))
+ if(!confirm(ui('선택한 파일 '+paths.length+'개를 커밋합니다.','Commit the '+paths.length+' chosen files.')+'\n\n'+paths.join('\n')))return
+ const output=await request('gitcommit',{Command:message,Paths:paths})
+ step(ui('커밋 ','Commit ')+message,output)
+ el('gitMessage').value='';el('gitText').textContent=output;await gitLoad();await scan()
+})
+el('gitPushRun').onclick=()=>gitRun(async()=>{
+ await gitLoad()
+ if(!git.upstream||!git.ahead)throw Error(ui('보낼 커밋이 없습니다.','Nothing to push.'))
+ if(!confirm(ui('원격 저장소로 보냅니다: ','Push to ')+git.branch+' → '+git.upstream+'\n\n'+git.unpushed.join('\n')))return
+ gitSay(ui('보내는 중…','Pushing…'))
+ await request('gitpush')
+ step(ui('Push ','Push ')+git.upstream,git.unpushed.join('\n'))
+ await gitLoad();gitSay(ui('보냈습니다.','Pushed.'))
 })
 el('goal').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}}
 for(const b of el('starters').querySelectorAll('button'))b.onclick=()=>{el('goal').value=b.textContent;submit()}

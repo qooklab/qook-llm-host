@@ -301,22 +301,17 @@ $top.Close()`)
 		live.set(key, out)
 		defer live.set("", nil)
 		return runProject(ctx, p.location, q.Command, out)
+	case "git":
+		return gitStatus(ctx, p.root, p.location)
+	case "gitdiff":
+		// Command "model" asks for text that may be sent to the model.
+		return gitDiff(ctx, p.root, p.location, q.Paths, q.Command == "model")
+	case "gitstage", "gitunstage":
+		return true, gitStage(ctx, p.root, p.location, q.Paths, q.Action == "gitstage")
 	case "gitcommit":
-		// The message is passed as an argument, so it needs no shell quoting.
-		message := strings.TrimSpace(q.Command)
-		if message == "" || len(message) > 500 {
-			return nil, errors.New("Enter a commit message")
-		}
-		var out limitedOutput
-		for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", message}} {
-			cmd := exec.CommandContext(ctx, "git", args...)
-			consoleless(cmd)
-			cmd.Dir, cmd.Stdout, cmd.Stderr = p.location, &out, &out
-			if err := cmd.Run(); err != nil {
-				return nil, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out.buf)))
-			}
-		}
-		return string(out.buf), nil
+		return gitCommit(ctx, p.root, p.location, q.Command, q.Paths)
+	case "gitpush":
+		return gitPush(ctx, p.location)
 	}
 	return nil, errors.New("Unknown action")
 }

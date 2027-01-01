@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ type savedFile struct {
 	Before  string `json:"before"`
 	After   string `json:"after"` // hash of what the task last wrote
 	Edits   int    `json:"edits"`
+	Dirty   bool   `json:"dirty,omitempty"` // had uncommitted changes before
 }
 
 type checkpoint struct {
@@ -112,6 +114,8 @@ func keepBefore(root *os.Root, location, id, title string, files []change) error
 		// that restoring never throws their work away.
 		if s.Edits == 0 || f.Version != s.After {
 			s.Existed, s.Before = f.Version != "", old
+			status, ok := gitOutput(context.Background(), location, "--literal-pathspecs", "status", "--porcelain", "--", f.Path)
+			s.Dirty = ok && strings.TrimSpace(status) != ""
 		}
 		s.After = contentHash(f.Text)
 		s.Edits++
