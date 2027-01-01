@@ -426,6 +426,18 @@ async function own(line){
  const result=await command(entry);status('')
  return result
 }
+// Read-only look at the project's files, for the person rather than the model.
+function listFiles(){
+ const wanted=el('fileFilter').value.toLowerCase()
+ el('fileList').replaceChildren(...names.filter(n=>n.toLowerCase().includes(wanted)).slice(0,500).map(n=>{
+  const b=make('button',n)
+  b.onclick=async()=>{try{el('fileText').textContent=(await readText(n)).Text}catch(e){el('fileText').textContent=e.message}}
+  return b
+ }))
+}
+el('viewFiles').onclick=()=>busy(async()=>{await scan();el('fileFilter').value='';el('fileText').textContent='';listFiles();el('filesDialog').showModal()})
+el('fileFilter').oninput=listFiles
+el('filesClose').onclick=()=>el('filesDialog').close()
 el('gitDiff').onclick=()=>busy(async()=>{notes.push('I ran this myself:\n'+await own('git status --short; git diff --stat; git diff'));keep()})
 el('gitCommit').onclick=()=>busy(async()=>{
  if(data?.state!=='준비'||active||agentBusy)return status(ui('모델이 준비되지 않았습니다.','Model not ready.'))

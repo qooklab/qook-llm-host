@@ -172,8 +172,21 @@ function renderAnswer(parent,t){
  if(t.think)parent.append(fold(say('추론 과정','Reasoning'),t.think.trim()))
  if(t.used)parent.append(fold(say('사용한 도구 ','Tools used ')+t.used.length,t.used.join('\n\n')))
  markdown(parent,t.answer)
- parent.append(node('small',t.info,'meta'))
- const read=node('button','답변 읽기 / 정지','read');read.onclick=()=>speak(t.answer);parent.append(read)
+ parent.append(metaLine(t.info))
+ const row=node('div','','acts'),copy=node('button','복사'),read=node('button','답변 읽기 / 정지','read')
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(t.answer);copy.textContent=say('복사됨','Copied');setTimeout(()=>copy.textContent=say('복사','Copy'),1400)}
+  // A phone on plain HTTP has no clipboard, so the text is selected instead.
+  catch{const range=document.createRange();range.selectNodeContents(parent);getSelection().removeAllRanges();getSelection().addRange(range);copy.textContent='Ctrl+C'}
+ }
+ read.onclick=()=>speak(t.answer);row.append(copy,read);parent.append(row)
+}
+// Time and speed stay in sight; the model, device and token counts open on click.
+function metaLine(info){
+ const parts=info.split(' · '),short=parts.filter(p=>/(초|tok\/s)$|^문서 |한도/.test(p))
+ if(!short.length||short.length===parts.length)return node('small',info,'meta')
+ const box=node('details','','metaBox')
+ box.append(node('summary',short.join(' · '),'meta'),node('small',info,'meta'));return box
 }
 function scrollDown(){$('chat').scrollTop=$('chat').scrollHeight}
 // Streaming text follows only a reader who is already at the end.
@@ -255,7 +268,7 @@ function turnActions(){
  const answers=[...$('chat').querySelectorAll('.msg:not(.mine):not(.cut)')]
  turns.forEach((t,i)=>{
   if(!answers[i])return
-  const row=node('div','','turnActions'),last=i===turns.length-1
+  const row=node('span','','turnActions'),last=i===turns.length-1
   const edit=node('button',last?say('질문 수정','Edit question'):say('여기서 새로 묻기','Branch from here'))
   edit.onclick=()=>{
    if(active)return
@@ -270,7 +283,7 @@ function turnActions(){
    }
    row.append(again)
   }
-  row.append(edit);answers[i].append(row)
+  row.append(edit);(answers[i].querySelector('.acts')||answers[i]).append(row)
  })
 }
 // Offline metadata follows the original model release, independent of quantization.
