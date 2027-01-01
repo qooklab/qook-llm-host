@@ -261,11 +261,7 @@ function showContext(messages){
  const total=messages.reduce((n,m)=>n+tokens(m.content),0)
  const parts=[[ui('지침','rules'),tokens(guide),'#6f4bc4'],[ui('파일 목록','files'),tokens(fileList(Math.floor(inputBudget()*(snippets.length?.15:.25)))),'#3772d6'],[ui('관련 코드','code'),tokens(snippetText()),'#219483']]
  parts.push([ui('대화·기타','chat & other'),Math.max(0,total-parts.reduce((n,p)=>n+p[1],0)),'#b96a12'])
- let at=0
- const stops=parts.map(([,n,color])=>{const from=at;at+=100*n/limit();return color+' '+from+'% '+at+'%'})
- el('contextBar').style.background='linear-gradient(90deg,'+stops.join(',')+',var(--line) '+at+'%)'
- el('contextText').textContent=ui('문맥 ','Context ')+total.toLocaleString()+' / '+limit().toLocaleString()+' · '+parts.filter(p=>p[1]).map(p=>p[0]+' '+p[1].toLocaleString()).join(' · ')
- el('contextUse').hidden=false
+ drawContext(el('contextUse'),parts,total,limit())
 }
 
 // Checking the result: the command runs when the model says it is done, and a

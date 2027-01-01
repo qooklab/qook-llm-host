@@ -88,7 +88,35 @@ $('topic').onclick=async()=>{
  if(last.cut)topicBreak();else $('chat').querySelector('.cut:last-child')?.remove()
  syncTopic();scrollDown();$('q').focus();await persist()
 }
+// A bar of what fills the context. The total is what the engine counted; the
+// split between the parts is estimated from their text.
+function drawContext(box,parts,total,limit,extra){
+ let at=0
+ const shown=parts.filter(p=>p[1]>0)
+ const stops=shown.map(([,n,color])=>{const from=at;at+=100*n/limit;return color+' '+from+'% '+at+'%'})
+ box.firstElementChild.style.background='linear-gradient(90deg,'+[...stops,'var(--line) '+at+'%'].join(',')+')'
+ box.lastElementChild.textContent=(english?'Context ':'문맥 ')+total.toLocaleString()+' / '+limit.toLocaleString()+' · '+shown.map(p=>p[0]+' '+p[1].toLocaleString()).join(' · ')+(extra||'')
+ box.hidden=false
+}
+function chatContext(c){
+ if(!c)return $('chatContext').hidden=true
+ const names=english?{rules:'instructions',docs:'documents',history:'history',question:'question',images:'images',results:'tool results',tools:'tools'}:{rules:'지침',docs:'문서',history:'이전 대화',question:'이번 질문',images:'그림',results:'도구 결과',tools:'도구 설명'}
+ const colors={rules:'#6f4bc4',docs:'#3772d6',history:'#219483',question:'#b96a12',images:'#b8437a',results:'#8a8f2a',tools:'#7a7a7a'}
+ // Share what is left after the measured tool descriptions.
+ const estimated=Object.entries(c.parts),sum=estimated.reduce((s,p)=>s+p[1],0)||1,room=Math.max(0,c.total-c.tools)
+ const parts=estimated.map(([k,n])=>[names[k],Math.round(room*n/sum),colors[k]])
+ parts.push([names.tools,c.tools,colors.tools])
+ drawContext($('chatContext'),parts,c.total,c.limit,c.dropped?(english?' · '+c.dropped+' old exchanges left out':' · 오래된 대화 '+c.dropped+'개 제외'):'')
+}
+// The parts of one request, for the bar.
+function contextParts(messages,res,sources){
+ const kept=messages.slice(2*res.dropped),last=kept.at(-1),sum=list=>list.reduce((n,x)=>n+tokens(x),0)
+ const rules=tokens(sources.rules||''),docs=tokens(sources.docs||''),results=sum(res.used)
+ return {total:res.usage.prompt_tokens,limit:data.config.Context,tools:res.toolTokens,dropped:res.dropped,
+  parts:{rules,docs,history:sum(kept.slice(0,-1).map(m=>m.content)),question:Math.max(1,tokens(last.content)-rules-docs),images:kept.reduce((n,m)=>n+(m.images?.length||0),0)*300,results}}
+}
 function metrics(){
+ chatContext(turns.at(-1)?.context)
  const sum=turns.reduce((s,t)=>s+(t.usage?.total_tokens||0),0)
  const u=turns.at(-1)?.usage
  $('total').textContent='대화 누적 '+sum.toLocaleString()+' 토큰'+(u?' · 직전 입력 '+u.prompt_tokens+' / 출력 '+u.completion_tokens:'')
@@ -232,7 +260,8 @@ form.onsubmit=async e=>{
   const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',res.speed&&res.speed.toFixed(1)+' tok/s',
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
    history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
-  const t={question:text,answer:out,info,usage,think:res.think||undefined,used:res.used.length?res.used:undefined,images:attached.length?attached:undefined}
+  const context=usage?contextParts(messages,res,sources):undefined
+  const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,images:attached.length?attached:undefined}
   cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false

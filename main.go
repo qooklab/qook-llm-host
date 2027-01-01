@@ -451,6 +451,14 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("X-Dropped-Pairs", fmt.Sprint(skip))
+		// The page cannot see the tool descriptions, so their size is measured here.
+		if len(tools) > 0 {
+			with, a := promptSize(ctx, msgs[2*skip:], tools)
+			without, b := promptSize(ctx, msgs[2*skip:], nil)
+			if a == nil && b == nil && with > without {
+				w.Header().Set("X-Tool-Tokens", fmt.Sprint(with-without))
+			}
+		}
 		body := map[string]any{"messages": engineMessages(msgs[2*skip:]), "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": temperature}
 		if r.URL.Query().Get("agent") == "1" {
 			body["grammar"] = agentGrammar
