@@ -389,7 +389,7 @@ async function open(Action,Code){
 async function connect(picker){
  const Code=picker?crypto.randomUUID().slice(0,8):prompt(ui('앱 터미널에 표시된 연결 코드','Pairing code printed by QOOK'))
  if(!Code)return status('')
- status(picker?'QOOK · ID '+Code:ui('연결 중…','Connecting…'))
+ status(picker?ui('폴더 선택창에서 폴더를 고르세요. 안 보이면 작업 표시줄의 "QOOK 폴더 선택"을 누르세요. · ID ','Choose a folder in the dialog. If it is not visible, click "QOOK" on the taskbar. · ID ')+Code:ui('연결 중…','Connecting…'))
  await open(picker?'picker':'pair',Code.trim())
 }
 el('openProject').onclick=()=>busy(()=>connect(true))

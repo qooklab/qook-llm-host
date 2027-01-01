@@ -58,3 +58,10 @@ func prepareConsole() bool {
 	ok, _, _ := kernel.NewProc("SetConsoleMode").Call(uintptr(handle), uintptr(mode|virtualTerminal))
 	return ok != 0
 }
+
+// consoleless hides a child's console without SW_HIDE, which would also hide the
+// first window the child opens itself.
+func consoleless(c *exec.Cmd) {
+	const createNoWindow = 0x08000000
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
+}

@@ -46,3 +46,5 @@ func prepareConsole() bool {
 	info, err := os.Stdout.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
+
+func consoleless(c *exec.Cmd) {}

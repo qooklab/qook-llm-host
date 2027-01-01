@@ -99,11 +99,19 @@ func (p *workspace) dispatch(ctx context.Context, q projectRequest, key string) 
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 $d=New-Object Windows.Forms.FolderBrowserDialog
 $d.Description="QOOK Code Agent ["+$env:QOOK_ID+"] - Match browser ID. Allow read, write and terminal execution for this trusted project only."
+# The owner must really be shown for TopMost to apply; without it the dialog
+# opens behind the browser. It is invisible and stays on the taskbar.
 $top=New-Object Windows.Forms.Form
+$top.Text="QOOK 폴더 선택"
 $top.TopMost=$true
-if($d.ShowDialog($top) -eq 'OK'){[Console]::Write($d.SelectedPath)}`)
+$top.Opacity=0
+$top.StartPosition='CenterScreen'
+$top.Show()
+$top.Activate()
+if($d.ShowDialog($top) -eq 'OK'){[Console]::Write($d.SelectedPath)}
+$top.Close()`)
 		cmd.Env = append(os.Environ(), "QOOK_ID="+q.Code)
-		hideWindow(cmd)
+		consoleless(cmd)
 		out, e := cmd.Output()
 		if e != nil || len(out) == 0 {
 			return nil, errors.New("Folder selection cancelled or unavailable")
