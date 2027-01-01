@@ -43,6 +43,7 @@ type projectRequest struct {
 	Remember              bool
 	Paths                 []string
 	Files                 []change
+	Budget                int
 }
 
 func (p *workspace) connect(folder string) error {
@@ -257,6 +258,14 @@ $top.Close()`)
 		return scanProject(p.root)
 	case "search":
 		return searchProject(p.root, q.Command)
+	case "index":
+		return buildIndex(ctx, p.root, p.location)
+	case "context":
+		x, err := buildIndex(ctx, p.root, p.location)
+		if err != nil {
+			return nil, err
+		}
+		return pickContext(p.root, x, q.Command, q.Paths, min(max(q.Budget, 0), 8000)), nil
 	case "read":
 		if len(q.Paths) > 16 {
 			return nil, errors.New("Select up to 16 files")
@@ -396,6 +405,7 @@ func scanProject(root *os.Root) (any, error) {
 	names := []string{}
 	skipped := 0
 	truncated := false
+	ignore := ignoreList(nil).load(root, ".")
 	err := fs.WalkDir(root.FS(), ".", func(n string, d fs.DirEntry, e error) error {
 		if e != nil {
 			skipped++
@@ -408,13 +418,17 @@ func scanProject(root *os.Root) (any, error) {
 			truncated = true
 			return fs.SkipAll
 		}
-		if excluded(d.Name()) || len(n) > 400 {
+		if excluded(d.Name()) || len(n) > 400 || ignore.match(n, d.IsDir()) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
 			return nil
 		}
-		if d.IsDir() || !d.Type().IsRegular() || !supported(n) {
+		if d.IsDir() {
+			ignore = ignore.load(root, n)
+			return nil
+		}
+		if !d.Type().IsRegular() || !supported(n) {
 			return nil
 		}
 		st, e := d.Info()

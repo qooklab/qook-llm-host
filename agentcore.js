@@ -90,6 +90,14 @@ function buildMessages(system,history,budget){
  return kept
 }
 
+// What a failed run is about, without the parts that differ between two runs of
+// the same failure, such as durations, addresses and line numbers.
+function failureSignature(output){
+ const lines=output.replace(/\r/g,'').split('\n').filter(l=>l.trim())
+ const telling=lines.filter(l=>/error|fail|assert|panic|exception|expected|undefined|cannot|not found/i.test(l))
+ return (telling.length?telling:lines.slice(-20)).map(l=>l.trim().replace(/0x[0-9a-f]+/gi,'X').replace(/\d+(\.\d+)?/g,'N')).slice(0,40).join('\n')
+}
+
 // "path" or "path:10-40".
 function parseRange(arg){
  const m=arg.match(/^(.*?):(\d+)(?:-(\d+))?$/)
