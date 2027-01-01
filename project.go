@@ -83,6 +83,12 @@ func (all *workspaces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A browser that paired, by dialog or by code, may reopen the folder later.
 	q.Remember = true
+	// Output of the running command, read while that request is still open.
+	if q.Action == "tail" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(live.read(r.Header.Get("X-Project")))
+		return
+	}
 	if !all.mu.TryLock() {
 		http.Error(w, "Project busy", 409)
 		return
@@ -272,7 +278,26 @@ $top.Close()`)
 		if e != nil || err != nil || !os.SameFile(a, b) {
 			return nil, errors.New("Project directory changed")
 		}
-		return runProject(ctx, p.location, q.Command)
+		out := new(limitedOutput)
+		live.set(key, out)
+		defer live.set("", nil)
+		return runProject(ctx, p.location, q.Command, out)
+	case "gitcommit":
+		// The message is passed as an argument, so it needs no shell quoting.
+		message := strings.TrimSpace(q.Command)
+		if message == "" || len(message) > 500 {
+			return nil, errors.New("Enter a commit message")
+		}
+		var out limitedOutput
+		for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", message}} {
+			cmd := exec.CommandContext(ctx, "git", args...)
+			consoleless(cmd)
+			cmd.Dir, cmd.Stdout, cmd.Stderr = p.location, &out, &out
+			if err := cmd.Run(); err != nil {
+				return nil, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out.buf)))
+			}
+		}
+		return string(out.buf), nil
 	}
 	return nil, errors.New("Unknown action")
 }
@@ -537,17 +562,44 @@ func createSource(root *os.Root, f change) error {
 }
 
 type limitedOutput struct {
+	mu  sync.Mutex
 	buf []byte
 	cut bool
 }
 
+type liveOutput struct {
+	mu  sync.Mutex
+	key string
+	out *limitedOutput
+}
+
+var live liveOutput
+
+func (l *liveOutput) set(key string, out *limitedOutput) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.key, l.out = key, out
+}
+func (l *liveOutput) read(key string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.out == nil || key == "" || key != l.key {
+		return ""
+	}
+	l.out.mu.Lock()
+	defer l.out.mu.Unlock()
+	return string(l.out.buf[max(0, len(l.out.buf)-4000):])
+}
+
 func (o *limitedOutput) Write(b []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	n := min(len(b), (128<<10)-len(o.buf))
 	o.buf = append(o.buf, b[:n]...)
 	o.cut = o.cut || n < len(b)
 	return len(b), nil
 }
-func runProject(ctx context.Context, cwd, line string) (any, error) {
+func runProject(ctx context.Context, cwd, line string, live ...*limitedOutput) (any, error) {
 	if strings.TrimSpace(line) == "" || len(line) > 4096 || strings.ContainsAny(line, "\r\n\x00") {
 		return nil, errors.New("Enter one command")
 	}
@@ -556,9 +608,12 @@ func runProject(ctx context.Context, cwd, line string) (any, error) {
 	cmd := projectShell(ctx, line)
 	cmd.Dir = cwd
 	cmd.WaitDelay = 2 * time.Second
-	var out limitedOutput
-	cmd.Stdout = &out
-	cmd.Stderr = &out
+	out := new(limitedOutput)
+	if len(live) > 0 {
+		out = live[0]
+	}
+	cmd.Stdout = out
+	cmd.Stderr = out
 	err := cmd.Run()
 	if cmd.ProcessState == nil {
 		return nil, err

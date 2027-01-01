@@ -65,10 +65,13 @@ $('rename').onclick=()=>renameChat(thread)
 const recentTurns=4
 function buildChat(turns,text,english){
  const messages=[]
+ // Follow-up questions need the picture again; only the latest one is sent.
+ let pictured=false
  for(let i=turns.length-1;i>=0&&turns.length-i<=recentTurns&&!turns[i].cut;i--){
   // The latest answer stays whole for "fix that code"; older ones are shortened.
   const answer=turns[i].answer,short=i===turns.length-1||answer.length<=1500?answer:answer.slice(0,1500)+' …'
-  messages.unshift({role:'user',content:turns[i].question},{role:'assistant',content:short})
+  const images=pictured?undefined:turns[i].images;pictured||=!!images
+  messages.unshift({role:'user',content:turns[i].question,...images&&{images}},{role:'assistant',content:short})
  }
  const focus=english?'(Answer only this message. Use the earlier conversation only if it follows on from it.)':'(이번 질문에만 답해 주세요. 앞 대화는 이 질문이 이어서 물을 때만 참고하고, 이전 질문에 다시 답하지 마세요.)'
  messages.push({role:'user',content:messages.length?text+'\n\n'+focus:text})
@@ -99,8 +102,7 @@ function blank(){
 function restore(id){
  const record=records.find(x=>x.id===id);if(!record||active)return
  blank();thread=id;turns=record.turns;$('threads').value=id;historyList();$('intro').hidden=true
- for(const t of turns){bubble(t.question,'mine');renderAnswer(bubble(''),t);if(t.cut)topicBreak()}
- syncTopic()
+ redraw();syncTopic()
  if(saving)localStorage.setItem('recent',thread)
  metrics();tabs[0].click();scrollDown()
 }
@@ -128,7 +130,7 @@ function inline(parent,text){
 }
 function codeBlock(parent,lang,code){
  const box=node('div','','snippet'),bar=node('div','','codebar'),button=node('button','복사')
- bar.append(node('small',lang||'CODE'),button)
+ bar.append(node('small',lang||'CODE'),button);previewButton(bar,lang,code)
  const pre=node('pre',''),body=node('code','')
  const pattern=/(\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:class|def|function|return|throw|new|let|const|var|func|import|from|if|else|elif|for|while|public|static|int|void|private|true|false|null|None|async|await|try|catch|SELECT|FROM|WHERE|JOIN)\b|\b\d+(?:\.\d+)?\b)/g
  code.split(pattern).forEach((s,i)=>body.append(i%2?node('span',s,/^(#|\/\/)/.test(s)?'comment':/^['"\d]/.test(s)?'literal':'keyword'):document.createTextNode(s)))
@@ -167,6 +169,8 @@ function markdown(parent,text){
 }
 function renderAnswer(parent,t){
  parent.replaceChildren()
+ if(t.think)parent.append(fold(say('추론 과정','Reasoning'),t.think.trim()))
+ if(t.used)parent.append(fold(say('사용한 도구 ','Tools used ')+t.used.length,t.used.join('\n\n')))
  markdown(parent,t.answer)
  parent.append(node('small',t.info,'meta'))
  const read=node('button','답변 읽기 / 정지','read');read.onclick=()=>speak(t.answer);parent.append(read)
@@ -178,57 +182,54 @@ function follow(el,change){const stay=atEnd(el);change();if(stay)el.scrollTop=el
 $('attach').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return
- if(f.size>32768)return note('32 KiB 이하 텍스트 파일을 선택하세요.')
+ if(f.type.startsWith('image/'))return addImage(f)
+ if(f.size>2<<20)return note('2MB 이하 텍스트 파일을 선택하세요.')
  try{
-  const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())
-  if(s.includes('\0'))throw Error()
+  const s=await fileText(f)
+  if(s.length>131072)return note(say('본문이 너무 깁니다. 설정의 내 문서에 추가하면 필요한 부분만 찾아 답합니다.','Too long to paste. Add it under My documents in Settings to search it instead.'))
   const fence='\x60'.repeat(3)
   $('q').value+='\n'+f.name+'\n'+fence+f.name.split('.').pop()+'\n'+s+'\n'+fence+'\n'
-  note('입력창에 파일을 넣었습니다. 비밀 값은 지우고 보내세요. 저장을 켜면 소스도 기록됩니다.');$('q').focus()
+  note(tokens(s)>data.config.Context*.6?say('파일이 문맥에 비해 큽니다. 실패하면 설정의 내 문서에 추가하세요.','The file is large for the context. If sending fails, add it under My documents.'):'입력창에 파일을 넣었습니다. 비밀 값은 지우고 보내세요. 저장을 켜면 소스도 기록됩니다.');$('q').focus()
  }catch{note('UTF-8 텍스트 파일만 지원합니다.')}
 }
+// A turn being regenerated, put back if the new reply fails.
+let redo=null
 form.onsubmit=async e=>{
  e.preventDefault()
  if(active){active.abort();return}
  const text=$('q').value.trim();if(!text||voiceBusy||$('send').disabled)return
- const source=data.config.Model+' · '+data.device
- const messages=buildChat(turns,text,english)
+ const source=data.config.Model+' · '+data.device,history=turns.length
+ const messages=buildChat(turns,text,english),previous=redo;redo=null
+ const attached=[...images]
  cue('send');active=new AbortController();$('send').textContent='중지'
  for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','topic','q'])$(id).disabled=true
+ $('chat').querySelectorAll('.turnActions').forEach(x=>x.remove())
  $('intro').hidden=true;$('q').value='';note('')
  const mine=bubble(text,'mine'),answer=bubble('생성 중…')
+ thumbs(mine,attached)
  const started=performance.now()
- let out='',rest='',speed=0,usage,limit=false
+ let out=''
  try{
-  const res=await api('chat',messages,active.signal)
-  const used=(messages.length-1)/2-Number(res.headers.get('X-Dropped-Pairs'))
-  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
-  while(true){
-   const {done,value}=await reader.read();if(done)break
-   const lines=(rest+value).split('\n');rest=lines.pop()
-   for(const line of lines){
-    if(!line.startsWith('data:')||line.slice(5).trim()==='[DONE]')continue
-    const d=JSON.parse(line.slice(5))
-    if(d.usage)usage=d.usage
-    if(d.timings)speed=d.timings.predicted_per_second
-    if(d.choices?.[0]?.finish_reason==='length')limit=true
-    out+=d.choices?.[0]?.delta?.content||''
-   }
-   follow($('chat'),()=>answer.textContent=out||'생성 중…')
-  }
+  const sources=await prepare(messages,text)
+  images=[];showImages()
+  const res=await converse(messages,active.signal,answer)
+  out=res.content
   if(!out.trim())throw Error('답변이 비었습니다. 다시 시도하세요.')
-  const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',speed&&speed.toFixed(1)+' tok/s',
+  const used=(messages.length-1)/2-res.dropped,usage=res.usage
+  const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',res.speed&&res.speed.toFixed(1)+' tok/s',
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
-   turns.length?(used?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
-  const t={question:text,answer:out,info,usage}
-  cue("arrive");turns.push(t);follow($('chat'),()=>renderAnswer(answer,t));metrics()
+   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
+  const t={question:text,answer:out,info,usage,think:res.think||undefined,used:res.used.length?res.used:undefined,images:attached.length?attached:undefined}
+  cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false
   const card=node('article','','msg');renderAnswer(card,t);$('results').prepend(card)
   if($('results').childElementCount>4)$('results').lastChild.remove()
   await persist()
  }catch(err){
-  if(!out){answer.remove();mine.remove();$('q').value=text;$('intro').hidden=turns.length>0}
+  images=attached;showImages()
+  if(previous){turns.push(previous);redraw();metrics()}
+  else if(!out){answer.remove();mine.remove();$('q').value=text;$('intro').hidden=turns.length>0}
   else answer.textContent=out+'\n[미완료 · 기록 제외]'
   if(err.name!=='AbortError')cue('error')
   note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
@@ -238,6 +239,39 @@ form.onsubmit=async e=>{
   for(const id of ['threads','forget','repeat','attach','topic','q'])$(id).disabled=false
   $('q').focus();await sync()
  }
+}
+function thumbs(parent,list=[]){
+ for(const src of list){const img=node('img','','sent');img.src=src;img.alt=say('첨부 이미지','Attached image');parent.append(img)}
+}
+function redraw(){
+ $('chat').querySelectorAll('.msg').forEach(x=>x.remove())
+ for(const t of turns){thumbs(bubble(t.question,'mine'),t.images);renderAnswer(bubble(''),t);if(t.cut)topicBreak()}
+ turnActions();$('intro').hidden=turns.length>0
+}
+// Regenerate the last answer, or edit a question. Editing an earlier one starts
+// a copy of the conversation from that point, so nothing is lost.
+function turnActions(){
+ $('chat').querySelectorAll('.turnActions').forEach(x=>x.remove())
+ const answers=[...$('chat').querySelectorAll('.msg:not(.mine):not(.cut)')]
+ turns.forEach((t,i)=>{
+  if(!answers[i])return
+  const row=node('div','','turnActions'),last=i===turns.length-1
+  const edit=node('button',last?say('질문 수정','Edit question'):say('여기서 새로 묻기','Branch from here'))
+  edit.onclick=()=>{
+   if(active)return
+   if(!last){const kept=turns.slice(0,i);blank();turns=kept}else turns.pop()
+   redraw();syncTopic();metrics();$('q').value=t.question;images=[...t.images||[]];showImages();$('q').focus()
+  }
+  if(last){
+   const again=node('button',say('다시 생성','Regenerate'))
+   again.onclick=()=>{
+    if(active||$('send').disabled)return
+    redo=turns.pop();redraw();images=[...t.images||[]];$('q').value=t.question;form.requestSubmit()
+   }
+   row.append(again)
+  }
+  row.append(edit);answers[i].append(row)
+ })
 }
 // Offline metadata follows the original model release, independent of quantization.
 const catalog=[

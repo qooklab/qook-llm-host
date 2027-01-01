@@ -48,6 +48,9 @@ var quitScript string
 //go:embed effects.js
 var effectsScript string
 
+//go:embed extras.js
+var extrasScript string
+
 var addr = "127.0.0.1:17831"
 
 type Config struct {
@@ -95,7 +98,9 @@ func models() []string {
 	}
 	entries, _ := os.ReadDir("models")
 	for _, f := range entries {
-		if f.Type().IsRegular() && strings.HasSuffix(strings.ToLower(f.Name()), ".gguf") {
+		name := strings.ToLower(f.Name())
+		// mmproj files give a model eyes; they are not models of their own.
+		if f.Type().IsRegular() && strings.HasSuffix(name, ".gguf") && !strings.Contains(name, "mmproj") {
 			out = append(out, f.Name())
 		}
 	}
@@ -134,6 +139,11 @@ func launch(c Config, gpuID string) bool {
 	gpu := gpuID != ""
 	exe := executable(gpu)
 	args := []string{"--host", "127.0.0.1", "--port", port, "--api-key", key, "-m", filepath.Join("models", c.Model), "-c", fmt.Sprint(c.Context), "-np", "1"}
+	// Repeated text, as in code edits, is predicted from what is already there.
+	args = append(args, "--spec-type", "ngram-mod")
+	if projector := projectorFor(c.Model); projector != "" {
+		args = append(args, "--mmproj", filepath.Join("models", projector))
+	}
 	if gpu {
 		args = append(args, "--device", gpuID, "-ngl", "99", "-lv", "5", "--log-colors", "off")
 	} else {
@@ -227,22 +237,71 @@ func load(c Config) {
 }
 
 type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role    string   `json:"role"`
+	Content string   `json:"content"`
+	Images  []string `json:"images,omitempty"`
+}
+
+// projectorFor finds the vision file of a model: an mmproj file whose name holds
+// the model's name up to its quantization, such as gemma-3-4b.
+func projectorFor(model string) string {
+	entries, _ := os.ReadDir("models")
+	stem := strings.ToLower(model)
+	for _, cut := range []string{".gguf", "-q2", "-q3", "-q4", "-q5", "-q6", "-q8", "-f16", "-it", "-instruct"} {
+		if i := strings.LastIndex(stem, cut); i > 0 {
+			stem = stem[:i]
+		}
+	}
+	for _, f := range entries {
+		name := strings.ToLower(f.Name())
+		if f.Type().IsRegular() && strings.Contains(name, "mmproj") && strings.HasSuffix(name, ".gguf") && strings.Contains(name, stem) {
+			return f.Name()
+		}
+	}
+	return ""
+}
+
+// engineMessages turns attached images into the content parts the engine reads.
+func engineMessages(msgs []Message) []any {
+	out := []any{}
+	for _, m := range msgs {
+		if len(m.Images) == 0 {
+			out = append(out, map[string]string{"role": m.Role, "content": m.Content})
+			continue
+		}
+		parts := []any{map[string]any{"type": "text", "text": m.Content}}
+		for _, data := range m.Images {
+			parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": data}})
+		}
+		out = append(out, map[string]any{"role": m.Role, "content": parts})
+	}
+	return out
+}
+
+func servePage(w http.ResponseWriter, token string, isRemote bool) {
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; font-src data:; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Type", "text/html;charset=utf-8")
+	out := strings.Replace(page, "__TOKEN__", token, 1)
+	if isRemote {
+		out = strings.Replace(out, "<html", "<html data-remote", 1)
+	}
+	io.WriteString(w, out)
 }
 
 func api(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
+	if r.Host == addr && strings.HasPrefix(r.URL.Path, "/v1/") {
+		openAPI(w, r)
+		return
+	}
 	origin := r.Header.Get("Origin")
 	if r.Host != addr || (origin != "" && origin != "http://"+addr) {
 		w.WriteHeader(403)
 		return
 	}
 	if r.URL.Path == "/" && r.Method == "GET" {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; font-src data:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
-		w.Header().Set("Content-Type", "text/html;charset=utf-8")
-		io.WriteString(w, strings.Replace(page, "__TOKEN__", token, 1))
+		servePage(w, token, false)
 		return
 	}
 	if r.Header.Get("X-Qook") != token {
@@ -262,6 +321,16 @@ func api(w http.ResponseWriter, r *http.Request) {
 		projects.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.Path == "/api/features" || r.URL.Path == "/api/tools" || r.URL.Path == "/api/tool" {
+		extraAPI(w, r)
+		return
+	}
+	engineAPI(w, r)
+}
+
+// engineAPI serves what reads or changes the engine. The caller has already
+// checked who is asking.
+func engineAPI(w http.ResponseWriter, r *http.Request) {
 	var c Config
 	var msgs []Message
 	if r.Method == "POST" {
@@ -292,7 +361,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/state" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "config": cfg, "models": models(), "logs": logs})
+		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
 		return
 	}
 	if r.Method != "POST" {
@@ -330,7 +399,8 @@ func api(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(503)
 			return
 		}
-		if strings.Contains(strings.ToLower(cfg.Model), "qwen3") {
+		think := r.URL.Query().Get("think") == "1"
+		if !think && strings.Contains(strings.ToLower(cfg.Model), "qwen3") {
 			msgs[len(msgs)-1].Content += " /no_think"
 		}
 		if len(msgs)%2 != 1 {
@@ -370,9 +440,17 @@ func api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("X-Dropped-Pairs", fmt.Sprint(skip))
-		body := map[string]any{"messages": msgs[2*skip:], "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": temperature}
+		body := map[string]any{"messages": engineMessages(msgs[2*skip:]), "stream": true, "stream_options": map[string]bool{"include_usage": true}, "max_tokens": maxOut, "temperature": temperature}
 		if r.URL.Query().Get("agent") == "1" {
 			body["grammar"] = agentGrammar
+		}
+		if r.URL.Query().Get("tools") == "1" {
+			defs, _ := toolList()
+			list := []any{}
+			for _, d := range defs {
+				list = append(list, map[string]any{"type": "function", "function": d})
+			}
+			body["tools"] = list
 		}
 		b, _ := json.Marshal(body)
 		req, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/chat/completions", bytes.NewReader(b))
@@ -389,24 +467,9 @@ func api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		buf := make([]byte, 4096)
-		for {
-			n, e := res.Body.Read(buf)
-			if n > 0 {
-				if _, err := w.Write(buf[:n]); err != nil {
-					result = "중단"
-					return
-				}
-				w.(http.Flusher).Flush()
-			}
-			if e != nil {
-				if e == io.EOF {
-					result = "생성 완료"
-				} else {
-					result = "중단"
-				}
-				return
-			}
+		result = "중단"
+		if relay(w, res.Body) {
+			result = "생성 완료"
 		}
 	default:
 		w.WriteHeader(404)
@@ -451,7 +514,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
@@ -511,7 +574,16 @@ func main() {
 		lock.Unlock()
 	}
 	openApp()
+	if loadFeatures().LAN {
+		if err := remote.set(true); err != nil {
+			lock.Lock()
+			event("같은 네트워크 접속을 열지 못함")
+			lock.Unlock()
+		}
+	}
 	<-quit
+	remote.set(false)
+	stopMCP()
 	removeTray()
 	srv.Close()
 	for {

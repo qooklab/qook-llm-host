@@ -8,7 +8,8 @@ path ::= [^ "\n]{1,200} | "\"" [^"\n]{1,200} "\""
 line ::= [^\n]{1,300}
 # Fences are the markers small models close reliably. A row cannot start with a
 # fence, so the closing one is the only way out of a block.
-edit ::= "@edit " path "\n" pair ("\n" pair)*
+# A few changes at a time; without a limit a small model can invent them forever.
+edit ::= "@edit " path "\n" pair ("\n" pair)? ("\n" pair)?
 pair ::= "```old\n" code "```\n```new\n" code "```"
 code ::= (([^`\n] [^\n]* | "`" ([^`\n] [^\n]*)? | "``" ([^`\n] [^\n]*)?)? "\n")*
 write ::= "@write " path "\n```" [a-z0-9]* "\n" rows "```"
