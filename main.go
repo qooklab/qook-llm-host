@@ -430,7 +430,15 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("full") == "1" {
 			maxOutput, temperature = cfg.Context, min(temperature, 0.2)
 		}
-		skip, maxOut, e := fit(msgs, cfg.Context, maxOutput, func(m []Message) (int, error) { return promptSize(ctx, m) })
+		// Tool descriptions take room too, so they are known before fitting.
+		tools := []any{}
+		if r.URL.Query().Get("tools") == "1" {
+			defs, _ := toolList()
+			for _, d := range defs {
+				tools = append(tools, map[string]any{"type": "function", "function": d})
+			}
+		}
+		skip, maxOut, e := fit(msgs, cfg.Context, maxOutput, func(m []Message) (int, error) { return promptSize(ctx, m, tools) })
 		if e != nil {
 			w.WriteHeader(502)
 			return
@@ -444,13 +452,8 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("agent") == "1" {
 			body["grammar"] = agentGrammar
 		}
-		if r.URL.Query().Get("tools") == "1" {
-			defs, _ := toolList()
-			list := []any{}
-			for _, d := range defs {
-				list = append(list, map[string]any{"type": "function", "function": d})
-			}
-			body["tools"] = list
+		if len(tools) > 0 {
+			body["tools"] = tools
 		}
 		b, _ := json.Marshal(body)
 		req, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/chat/completions", bytes.NewReader(b))
@@ -574,15 +577,19 @@ func main() {
 		lock.Unlock()
 	}
 	openApp()
-	if loadFeatures().LAN {
-		if err := remote.set(true); err != nil {
+	if f := loadFeatures(); f.LAN {
+		if f.LANCode == "" {
+			f.LANCode = pairingCode()
+			saveFeatures(f)
+		}
+		if err := remote.set(true, f.LANCode); err != nil {
 			lock.Lock()
 			event("같은 네트워크 접속을 열지 못함")
 			lock.Unlock()
 		}
 	}
 	<-quit
-	remote.set(false)
+	remote.set(false, "")
 	stopMCP()
 	removeTray()
 	srv.Close()

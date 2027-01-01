@@ -19,6 +19,7 @@ import (
 type features struct {
 	APIKey    string // serve the OpenAI style API to other programs on this PC
 	LAN       bool   // serve chat to devices on the same network
+	LANCode   string // pairing code, kept so that a phone's bookmark stays valid
 	SearchURL string // SearXNG server
 	BraveKey  string
 }
@@ -85,6 +86,13 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if q.LAN != nil {
 			f.LAN = *q.LAN
+			// Turning it off forgets the code, which signs every device out.
+			if !f.LAN {
+				f.LANCode = ""
+			}
+		}
+		if f.LAN && f.LANCode == "" {
+			f.LANCode = pairingCode()
 		}
 		if q.Search != nil {
 			f.SearchURL = strings.TrimSpace(*q.Search)
@@ -92,7 +100,7 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 		if q.BraveKey != nil {
 			f.BraveKey = strings.TrimSpace(*q.BraveKey)
 		}
-		if err := remote.set(f.LAN); err != nil {
+		if err := remote.set(f.LAN, f.LANCode); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
@@ -238,7 +246,9 @@ func (s *lanServer) address() string {
 	}
 	return "http://" + s.host + "/?code=" + s.code
 }
-func (s *lanServer) set(on bool) error {
+func pairingCode() string { return random()[:20] }
+
+func (s *lanServer) set(on bool, code string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !on {
@@ -260,7 +270,7 @@ func (s *lanServer) set(on bool) error {
 	if err != nil {
 		return err
 	}
-	s.host, s.code, s.token = host, random()[:20], random()
+	s.host, s.code, s.token = host, code, random()
 	s.server = &http.Server{Handler: http.HandlerFunc(s.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second}
 	go s.server.Serve(l)
 	return nil
@@ -279,7 +289,7 @@ func (s *lanServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	same := func(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 	if r.URL.Path == "/" && same(r.URL.Query().Get("code"), code) {
-		http.SetCookie(w, &http.Cookie{Name: "qook", Value: code, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		http.SetCookie(w, &http.Cookie{Name: "qook", Value: code, Path: "/", MaxAge: 180 * 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}

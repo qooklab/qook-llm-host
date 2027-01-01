@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -111,5 +114,32 @@ func TestWebSearch(t *testing.T) {
 	got, err := webSearch(t.Context(), features{SearchURL: searx.URL}, "q")
 	if err != nil || got != "1. One\nhttps://example.com\nfirst" {
 		t.Fatalf("%q %v", got, err)
+	}
+}
+
+func TestPromptSizeCountsToolsAndPictures(t *testing.T) {
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/apply-template" {
+			json.NewEncoder(w).Encode(map[string]string{"prompt": string(b)})
+			return
+		}
+		var q struct{ Content string }
+		json.Unmarshal(b, &q)
+		json.NewEncoder(w).Encode(map[string]any{"tokens": make([]int, len(q.Content))})
+	}))
+	defer engine.Close()
+	old := endpoint
+	endpoint = engine.URL
+	defer func() { endpoint = old }()
+
+	plain, err := promptSize(context.Background(), []Message{{Role: "user", Content: "hi"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withTool, _ := promptSize(context.Background(), []Message{{Role: "user", Content: "hi"}}, []any{"a tool description"})
+	withImage, _ := promptSize(context.Background(), []Message{{Role: "user", Content: "hi", Images: []string{strings.Repeat("x", 9000)}}}, nil)
+	if withTool <= plain || withImage != plain+imageTokens {
+		t.Fatalf("plain %d, tool %d, image %d", plain, withTool, withImage)
 	}
 }

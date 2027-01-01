@@ -76,9 +76,25 @@ func engineJSON(ctx context.Context, path string, input, output any) error {
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(output)
 }
-func promptSize(ctx context.Context, m []Message) (int, error) {
+
+// The template shows only a marker for a picture, so each one is added by a
+// generous estimate. Gemma 3 uses 256 tokens.
+const imageTokens = 300
+
+// promptSize counts the text of the messages and tool descriptions as the
+// template renders them, plus the pictures.
+func promptSize(ctx context.Context, m []Message, tools []any) (int, error) {
+	text, images := make([]Message, len(m)), 0
+	for i, one := range m {
+		text[i] = Message{Role: one.Role, Content: one.Content}
+		images += len(one.Images)
+	}
+	body := map[string]any{"messages": text, "add_generation_prompt": true}
+	if len(tools) > 0 {
+		body["tools"] = tools
+	}
 	var rendered struct{ Prompt string }
-	if e := engineJSON(ctx, "/apply-template", map[string]any{"messages": m, "add_generation_prompt": true}, &rendered); e != nil {
+	if e := engineJSON(ctx, "/apply-template", body, &rendered); e != nil {
 		return 0, e
 	}
 	if rendered.Prompt == "" {
@@ -91,7 +107,7 @@ func promptSize(ctx context.Context, m []Message) (int, error) {
 	if len(result.Tokens) == 0 {
 		return 0, errors.New("no tokens")
 	}
-	return len(result.Tokens), nil
+	return len(result.Tokens) + images*imageTokens, nil
 }
 
 // Drop whole oldest pairs, leaving room for a response and template differences.
