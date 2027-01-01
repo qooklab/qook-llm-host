@@ -2,10 +2,11 @@
 // Reading is automatic. Saving a file or running a command waits for a click.
 ;(()=>{
 const el=id=>document.getElementById(id),ui=(ko,en)=>english?en:ko
-const status=s=>el('projectStatus').textContent=s
+// The connect pane and the composer each show the status; only one is visible.
+const status=s=>el('connectStatus').textContent=el('projectStatus').textContent=s
 const make=(tag,text='',cls='')=>{const x=document.createElement(tag);x.textContent=text;if(cls)x.className=cls;return x}
 const maxSteps=12
-let session,controller,names=[],history=[],notes=[],entries=[]
+let session,controller,names=[],history=[],notes=[],entries=[],taskId=crypto.randomUUID()
 
 el('mode').onclick=()=>{
  const single=el('singleFile').hidden
@@ -43,7 +44,7 @@ function mount(node){
  if(follow)scroll()
  return node
 }
-function diffView(e){
+function diffView(e,readonly){
  const rows=diffLines(e.before,e.after),card=make('div','','card')
  const plus=rows.filter(r=>r[0]==='+').length,minus=rows.filter(r=>r[0]==='-').length
  card.append(make('strong',(e.isNew?ui('새 파일 ','New file '):ui('수정 ','Edit '))+e.path+'  +'+plus+' −'+minus))
@@ -56,10 +57,10 @@ function diffView(e){
  card.append(pre)
  const label={saved:ui('저장됨','Saved'),skipped:ui('건너뜀','Skipped'),undone:ui('되돌림','Reverted')}[e.state]
  if(label)card.append(make('small',label))
- if(e.state==='saved'){const b=make('button',ui('되돌리기','Undo'),'undo');b.onclick=()=>busy(()=>undo(e));card.append(b)}
+ if(e.state==='saved'&&!readonly){const b=make('button',ui('되돌리기','Undo'),'undo');b.onclick=()=>busy(()=>undo(e));card.append(b)}
  return card
 }
-function view(e){
+function view(e,readonly){
  if(e.kind==='user')return make('div',e.text,'msg mine')
  if(e.kind==='say'){
   const box=make('div','','msg');markdown(box,e.text)
@@ -67,7 +68,7 @@ function view(e){
   return box
  }
  if(e.kind==='step'){const d=make('details','','step');d.append(make('summary',e.title),make('pre',e.detail));return d}
- if(e.kind==='change')return diffView(e)
+ if(e.kind==='change')return diffView(e,readonly)
  const card=make('div','','card')
  card.append(make('strong',ui('명령 실행','Command')),make('pre','$ '+e.line))
  if(e.output!==undefined)card.append(make('pre',e.output,'console'),make('small',e.tail))
@@ -80,22 +81,74 @@ function update(entry){const next=view(entry);nodes.get(entry)?.replaceWith(next
 const step=(title,detail='')=>add({kind:'step',title,detail})
 const say=text=>add({kind:'say',text})
 
-// The work log is kept per folder, under the same autosave switch as chats.
-const storeKey=()=>'qook-agent:'+session.root
-function keep(){
- if(!session||!saving)return
- let from=Math.max(0,history.length-40);from+=from%2
- const data={history:history.slice(from),notes,entries:entries.slice(-60)}
- try{localStorage.setItem(storeKey(),JSON.stringify(data))}catch{}
+// Each task is kept in this browser, under the same autosave switch as chats.
+const maxTasks=30
+let taskDb
+function taskStore(mode,fn){
+ const done=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+ taskDb||=(()=>{const r=indexedDB.open('qook-agent',1);r.onupgradeneeded=()=>r.result.createObjectStore('tasks',{keyPath:'id'});return done(r)})()
+ return taskDb.then(db=>done(fn(db.transaction('tasks',mode).objectStore('tasks'))))
 }
-function restore(){
- let data
- try{data=JSON.parse(localStorage.getItem(storeKey()))}catch{}
- if(!data)return
- history=data.history||[];notes=data.notes||[]
+const allTasks=async()=>(await taskStore('readonly',s=>s.getAll())).sort((a,b)=>b.time-a.time)
+const taskTitle=list=>{const e=list.find(e=>e.kind==='user')||list[0];return e.text||e.line||e.title||e.path}
+function keep(){
+ if(!session||!saving||!entries.length)return
+ let from=Math.max(0,history.length-40);from+=from%2
+ const record={id:taskId,root:session.root,time:Date.now(),title:taskTitle(entries),history:history.slice(from),notes:[...notes],entries:entries.slice(-60)}
+ taskStore('readwrite',s=>s.put(record)).then(listTasks).catch(()=>status(ui('작업 기록을 저장하지 못했습니다.','Could not save the task history.')))
+}
+const past=e=>e.state==='pending'?{...e,state:'skipped'}:e
+function loadTask(record){
+ reset();taskId=record.id;history=[...record.history];notes=[...record.notes]
  if(history.at(-1)?.role==='user')history.push({role:'assistant',content:'(stopped before replying)'})
- for(const e of data.entries||[]){if(e.state==='pending')e.state='skipped';entries.push(e);nodes.set(e,mount(view(e)))}
- scroll()
+ for(const saved of record.entries){const e=past(saved);entries.push(e);nodes.set(e,mount(view(e)))}
+ scroll();listTasks()
+}
+// Reading an old task needs no folder access.
+function showPast(record){
+ el('pastTitle').textContent=record.root
+ el('pastLog').replaceChildren(...record.entries.map(e=>view(past(e),true)))
+ el('pastDialog').showModal()
+}
+el('pastClose').onclick=()=>el('pastDialog').close()
+function showTask(record){
+ if(controller)return
+ if(session?.root===record.root)return loadTask(record)
+ const last=lastFolder()
+ if(session||last?.root!==record.root)return showPast(record)
+ busy(async()=>{
+  try{await open('resume',last.key);loadTask(record)}
+  catch(e){if(e.name==='AbortError')throw e;showPast(record)}
+ })
+}
+async function removeTask(record){
+ if(controller||!confirm(ui('이 작업 기록을 삭제할까요?','Delete this task from the history?')+'\n'+record.title))return
+ await taskStore('readwrite',s=>s.delete(record.id))
+ if(record.id===taskId)reset()
+ listTasks()
+}
+async function listTasks(){
+ let all=[]
+ try{all=await allTasks();for(const old of all.splice(maxTasks))await taskStore('readwrite',s=>s.delete(old.id))}catch{}
+ el('taskNum').textContent=all.length+ui('개','')
+ el('taskNew').hidden=!session
+ el('taskItems').replaceChildren(...all.map(record=>{
+  const row=make('div','','task'),open=make('button'),drop=make('button','×','drop')
+  open.setAttribute('aria-current',String(record.id===taskId))
+  open.append(make('span',record.title),make('small',record.root.split(/[\\/]/).filter(Boolean).at(-1)+' · '+new Date(record.time).toLocaleDateString(english?'en-US':'ko-KR')))
+  open.onclick=()=>showTask(record);drop.onclick=()=>removeTask(record)
+  drop.setAttribute('aria-label',ui('작업 기록 삭제','Delete task'))
+  row.append(open,drop);return row
+ }))
+ if(!all.length)el('taskItems').append(make('p',saving?ui('아직 작업 기록이 없습니다. 작업을 시키면 여기에 남습니다.','No tasks yet. They are listed here once you start one.'):ui('자동 저장이 꺼져 있어 기록을 남기지 않습니다.','Autosave is off, so tasks are not kept.')))
+}
+// Logs written by the previous version, one per folder in localStorage.
+async function adoptOldLogs(){
+ for(const key of Object.keys(localStorage).filter(k=>k.startsWith('qook-agent:'))){
+  const old=JSON.parse(localStorage.getItem(key))
+  if(old.entries?.length)await taskStore('readwrite',s=>s.put({id:crypto.randomUUID(),root:key.slice(11),time:Date.now(),title:taskTitle(old.entries),history:old.history||[],notes:old.notes||[],entries:old.entries}))
+  localStorage.removeItem(key)
+ }
 }
 
 // Resolves true when approved. Stopping the run rejects it.
@@ -312,8 +365,10 @@ el('projectSend').onclick=submit
 el('goal').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit()}}
 for(const b of el('starters').querySelectorAll('button'))b.onclick=()=>{el('goal').value=b.textContent;submit()}
 
-function reset(){history=[];notes=[];entries=[];el('agentLog').replaceChildren();el('agentIntro').hidden=false;status('')}
-el('newTask').onclick=()=>{if(controller)return;reset();try{localStorage.removeItem(storeKey())}catch{}}
+function reset(){history=[];notes=[];entries=[];taskId=crypto.randomUUID();el('agentLog').replaceChildren();el('agentIntro').hidden=false;status('')}
+el('newTask').onclick=()=>{if(controller)return;reset();listTasks()}
+el('taskNew').onclick=()=>el('newTask').click()
+el('remember').addEventListener('change',()=>setTimeout(listTasks))
 async function scan(){
  const s=await request('scan');names=s.names
  el('overview').textContent=names.length+ui('개 파일',' files')+(s.skipped?' · skipped '+s.skipped:'')+(s.truncated?' · max 5000':'')
@@ -329,7 +384,9 @@ async function open(Action,Code){
  if(session.resume)try{localStorage.setItem('qook-resume',JSON.stringify({key:session.resume,root:session.root}))}catch{}
  el('rootPath').textContent=el('rootPath').title=session.root
  reset();el('connectPane').hidden=true;el('connected').hidden=false
- await scan();restore()
+ await scan()
+ const last=(await allTasks().catch(()=>[])).find(t=>t.root===session.root)
+ if(last)loadTask(last);else listTasks()
 }
 async function connect(picker){
  const Code=picker?crypto.randomUUID().slice(0,8):prompt(ui('앱 터미널에 표시된 연결 코드','Pairing code printed by QOOK'))
@@ -343,10 +400,11 @@ el('resumeProject').onclick=()=>busy(()=>open('resume',lastFolder().key))
 el('disconnect').onclick=()=>busy(async()=>{
  await request('close')
  try{localStorage.removeItem('qook-resume')}catch{}
- session=null;names=[];reset();offerResume()
+ session=null;names=[];reset();offerResume();listTasks()
  el('rootPath').textContent=el('overview').textContent=el('goal').value=''
  el('connectPane').hidden=false;el('connected').hidden=true
 })
 offerResume()
+adoptOldLogs().catch(()=>{}).then(listTasks)
 window.addEventListener('beforeunload',e=>{if(controller){e.preventDefault();e.returnValue=''}})
 })()
