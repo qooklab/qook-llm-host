@@ -281,7 +281,7 @@ async function engineReady(signal){
 $('sideRun').onclick=async()=>{
  if(active){active.abort();return}
  const question=$('sideQ').value.trim(),chosen=[$('sideA').value,$('sideB').value]
- if(!question||data?.state!=='준비'||agentBusy||voiceBusy)return
+ if(!question||!usable()||agentBusy||voiceBusy)return
  const original={...data.config},status=t=>$('sideStatus').textContent=t
  const columns=chosen.map(name=>{const a=node('article',''),body=node('div',say('대기 중…','Waiting…'));a.append(node('strong',catalog.find(m=>m.pattern.test(name))?.name||name),body);return {a,body}})
  $('sideOut').replaceChildren(...columns.map(c=>c.a))
@@ -316,6 +316,7 @@ function showFeatures(f){
  $('lanOn').checked=f.lan
  $('lanInfo').textContent=f.lanURL||''
  $('searchURL').value=f.search
+ $('idle').value=f.idle
  $('braveState').textContent=f.brave?say('저장됨','Saved'):''
 }
 async function setFeature(change){
@@ -331,6 +332,7 @@ $('lanOn').onchange=e=>{
  setFeature({LAN:e.target.checked})
 }
 $('searchURL').onchange=e=>setFeature({Search:e.target.value})
+$('idle').onchange=e=>setFeature({Idle:+e.target.value})
 $('braveKey').onchange=e=>{setFeature({BraveKey:e.target.value});e.target.value=''}
 $('toolCheck').onclick=async()=>{
  $('toolInfo').textContent=say('확인 중…','Checking…')

@@ -224,10 +224,10 @@ func load(c Config) {
 		}
 		if ok {
 			cfg = c
-			state = "준비"
+			state, lastUsed = "준비", time.Now()
 			event("모델 준비 완료 · " + device)
 		} else if restored {
-			state = "준비"
+			state, lastUsed = "준비", time.Now()
 			event("로딩 실패 · 이전 모델 복구")
 		} else {
 			state = "오류"
@@ -368,6 +368,9 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
+	if r.URL.Path == "/api/chat" && len(msgs) > 0 {
+		wake(r.Context())
+	}
 	if state == "로딩" || state == "생성 중" {
 		w.WriteHeader(409)
 		return
@@ -422,7 +425,7 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 		result := "생성 실패"
 		defer func() {
 			lock.Lock()
-			state = "준비"
+			state, lastUsed = "준비", time.Now()
 			event(fmt.Sprintf("%s · %.2fs", result, time.Since(now).Seconds()))
 		}()
 		// Code requests use the remaining context and stay close to deterministic.
@@ -555,6 +558,7 @@ func main() {
 		fmt.Println("   Project:", startup.location, "\n   Code Agent pairing code:", startup.pair)
 	}
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	setIdle(loadFeatures().Idle)
 	lock.Lock()
 	event("관리자 시작")
 	b, e := os.ReadFile("config/settings.json")
@@ -569,6 +573,7 @@ func main() {
 	lock.Unlock()
 	srv := http.Server{Handler: http.HandlerFunc(api), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
 	go monitor()
+	go watchIdle()
 	go srv.Serve(l)
 	removeTray, shown := startTray(showApp, requestQuit)
 	if shown {

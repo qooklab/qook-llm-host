@@ -511,7 +511,7 @@ function submit(){
    notes.push('I ran this myself:\n'+await command(entry));keep();status('')
   })
  }
- if(agentBusy||active||voiceBusy||data?.state!=='준비')return status(ui('모델이 준비되지 않았습니다.','Model not ready.'))
+ if(agentBusy||active||voiceBusy||!usable())return status(ui('모델이 준비되지 않았습니다.','Model not ready.'))
  el('goal').value=''
  add({kind:'user',text});scroll()
  busy(()=>agent(text))
@@ -630,7 +630,7 @@ el('gitNotes').onclick=()=>gitRun(async()=>{
  gitSay(ui('다음 요청에 이 변경을 함께 보냅니다.','These changes go with your next request.'))
 })
 async function gitAsk(instruction){
- if(data?.state!=='준비'||active||agentBusy)throw Error(ui('모델이 준비되지 않았습니다.','Model not ready.'))
+ if(!usable()||active||agentBusy)throw Error(ui('모델이 준비되지 않았습니다.','Model not ready.'))
  const diff=await request('gitdiff',{Paths:gitPaths(),Command:'model'})
  const reply=await ask([{role:'user',content:instruction+'\n'+clip(diff,Math.floor(inputBudget()*.7))}],false)
  return reply.replace(/<think>[\s\S]*?<\/think>/g,'').trim()

@@ -22,6 +22,7 @@ type features struct {
 	LANCode   string // pairing code, kept so that a phone's bookmark stays valid
 	SearchURL string // SearXNG server
 	BraveKey  string
+	Idle      int // minutes before an idle model is unloaded, 0 for never
 }
 
 var featuresFile = "config/features.json"
@@ -49,7 +50,7 @@ func saveFeatures(f features) error {
 // featureView never sends the search key back to the page.
 func featureView() map[string]any {
 	f := loadFeatures()
-	return map[string]any{"api": f.APIKey, "apiBase": "http://" + addr + "/v1", "lan": f.LAN, "lanURL": remote.address(), "search": f.SearchURL, "brave": f.BraveKey != "", "mcp": len(mcpConfigs())}
+	return map[string]any{"api": f.APIKey, "apiBase": "http://" + addr + "/v1", "lan": f.LAN, "lanURL": remote.address(), "search": f.SearchURL, "brave": f.BraveKey != "", "mcp": len(mcpConfigs()), "idle": f.Idle}
 }
 
 // extraAPI handles the page's requests that must not hold the engine lock.
@@ -71,6 +72,7 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 			API, LAN *bool
 			Search   *string
 			BraveKey *string
+			Idle     *int
 		}
 		if body.Decode(&q) != nil {
 			w.WriteHeader(400)
@@ -99,6 +101,13 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if q.BraveKey != nil {
 			f.BraveKey = strings.TrimSpace(*q.BraveKey)
+		}
+		if q.Idle != nil {
+			if !setIdle(*q.Idle) {
+				w.WriteHeader(400)
+				return
+			}
+			f.Idle = *q.Idle
 		}
 		if err := remote.set(f.LAN, f.LANCode); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -157,6 +166,7 @@ func openAPI(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
+	wake(r.Context())
 	if state != "준비" {
 		lock.Unlock()
 		w.WriteHeader(503)
@@ -168,7 +178,7 @@ func openAPI(w http.ResponseWriter, r *http.Request) {
 	lock.Unlock()
 	defer func() {
 		lock.Lock()
-		state = "준비"
+		state, lastUsed = "준비", time.Now()
 		lock.Unlock()
 	}()
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))

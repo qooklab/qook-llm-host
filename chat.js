@@ -324,7 +324,7 @@ function renderLibrary(d,busy){
    el.title=file;el.disabled=busy
    el.setAttribute('aria-pressed',String(file===select.value))
    el.onclick=()=>{select.value=file;renderLibrary(d,busy)}
-   const loaded=file===d.config.Model&&['준비','생성 중'].includes(d.state)
+   const loaded=file===d.config.Model&&['준비','생성 중','절전'].includes(d.state)
    marker.textContent=loaded?'● 사용 중':file===select.value?'선택됨':'선택'
    const format=file.match(/q[0-9](?:_[a-z0-9_]+)?(?=[.])/i)?.[0]?.toUpperCase()
    if(format)marker.append(node('small',format))
@@ -366,10 +366,12 @@ function wav(samples){
  for(let i=0;i<samples.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,samples[i]))*32767,true)
  return b
 }
+// A sleeping model takes questions too: the host loads it first.
+function usable(d=data){return d?.state==='준비'||d?.state==='절전'}
 function micIdle(){
  voiceBusy=false;recorder=null;clearTimeout(voiceTimer)
  $('mic').disabled=!data?.voice;$('mic').textContent='';$('mic').setAttribute('aria-label',tr('음성 입력'));$('mic').classList.remove('live')
- $('send').disabled=data?.state!=='준비'
+ $('send').disabled=!usable()
 }
 async function transcribe(chunks){
  $('mic').textContent='변환 중…';$('mic').disabled=true
