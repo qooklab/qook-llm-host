@@ -42,6 +42,9 @@ var agentCoreScript string
 //go:embed project.js
 var projectScript string
 
+//go:embed hub.js
+var hubScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -321,6 +324,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		projects.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.Path == "/api/hub" {
+		hubAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/features" || r.URL.Path == "/api/tools" || r.URL.Path == "/api/tool" {
 		extraAPI(w, r)
 		return
@@ -528,7 +535,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
