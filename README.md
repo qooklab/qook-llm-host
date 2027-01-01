@@ -186,7 +186,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17831:127.0.0.1:17831 user@serve
 
 [Qwen2.5-Coder 7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/13fb94bfda8c8cf22497dc57b78f391a9acb426a/qwen2.5-coder-7b-instruct-q4_k_m.gguf) · SHA256 509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c
 
-두 설치 스크립트에 리비전과 SHA256을 고정했습니다. 재배포 전 각 파일의 라이선스를 확인하세요. Git에는 실행 파일, 모델, 사용자 설정과 다운로드 캐시가 포함되지 않습니다. index.html과 chat.js, language.js, agent.js, project.js, hub.js는 Go 실행 파일에 내장되므로 변경 후 재빌드합니다.
+두 설치 스크립트에 리비전과 SHA256을 고정했습니다. 재배포 전 각 파일의 라이선스를 확인하세요. Git에는 실행 파일, 모델, 사용자 설정과 다운로드 캐시가 포함되지 않습니다. index.html과 chat.js, language.js, agent.js, project.js, hub.js, bench.js는 Go 실행 파일에 내장되므로 변경 후 재빌드합니다.
 
 ## v0.5.1 모델 라이브러리와 브라우저 검증
 
@@ -228,6 +228,15 @@ node web-test.cjs
 - 라이선스·파라미터·문맥 길이는 배포처가 적은 값이고, VRAM은 추정입니다. 성능은 측정하지 않았습니다.
 - 여러 파일로 나눠진 GGUF와 배포처 동의가 필요한 모델은 지원하지 않습니다.
 - 설치된 파일은 확인을 거쳐 지울 수 있고, 사용 중인 모델은 지울 수 없습니다.
+
+## 속도 측정
+
+**더보기 → 모델 안내 → 속도 측정**에서 모델을 골라 **측정 시작**을 누릅니다.
+
+- 모델마다 불러오기 시간, 첫 토큰까지의 시간, 입력·생성 속도(tok/s), VRAM을 잽니다. 3번의 중앙값입니다.
+- 측정 중에는 채팅과 모델 변경을 할 수 없고, 끝나면 원래 모델로 돌아갑니다.
+- VRAM은 장치 전체 사용량입니다. 답의 품질은 재지 않습니다.
+- 결과는 `config/benchmarks.json`에 쌓이며 CSV나 JSON으로 저장할 수 있습니다.
 
 ## 문맥 사용량
 

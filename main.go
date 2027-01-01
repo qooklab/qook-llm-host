@@ -45,6 +45,9 @@ var projectScript string
 //go:embed hub.js
 var hubScript string
 
+//go:embed bench.js
+var benchScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -143,7 +146,9 @@ func launch(c Config, gpuID string) bool {
 	exe := executable(gpu)
 	args := []string{"--host", "127.0.0.1", "--port", port, "--api-key", key, "-m", filepath.Join("models", c.Model), "-c", fmt.Sprint(c.Context), "-np", "1"}
 	// Repeated text, as in code edits, is predicted from what is already there.
-	args = append(args, "--spec-type", "ngram-mod")
+	if !measuring.Load() {
+		args = append(args, "--spec-type", "ngram-mod")
+	}
 	if projector := projectorFor(c.Model); projector != "" {
 		args = append(args, "--mmproj", filepath.Join("models", projector))
 	}
@@ -324,6 +329,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		projects.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.Path == "/api/bench" {
+		benchAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/hub" {
 		hubAPI(w, r)
 		return
@@ -378,7 +387,8 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/chat" && len(msgs) > 0 {
 		wake(r.Context())
 	}
-	if state == "로딩" || state == "생성 중" {
+	// Quitting is allowed while measuring; it ends the measurement.
+	if state == "로딩" || state == "생성 중" || (state == measuringState && r.URL.Path != "/api/shutdown") {
 		w.WriteHeader(409)
 		return
 	}
@@ -535,7 +545,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
@@ -609,13 +619,14 @@ func main() {
 		}
 	}
 	<-quit
+	cancelBench()
 	remote.set(false, "")
 	stopMCP()
 	removeTray()
 	srv.Close()
 	for {
 		lock.Lock()
-		if state != "로딩" {
+		if state != "로딩" && state != measuringState {
 			stop()
 			lock.Unlock()
 			break

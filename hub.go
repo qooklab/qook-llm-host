@@ -533,6 +533,12 @@ func removeModel(name string) error {
 		if f.Name != name {
 			continue
 		}
+		lock.Lock()
+		busy := state == measuringState
+		lock.Unlock()
+		if busy {
+			return errors.New("측정 중에는 지울 수 없습니다")
+		}
 		if f.InUse {
 			return errors.New("사용 중인 모델은 지울 수 없습니다. 다른 모델로 바꾼 뒤 지우세요")
 		}

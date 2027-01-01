@@ -480,7 +480,7 @@ openHistory().finally(()=>{sync();timer=setInterval(sync,1500)})
  window.addEventListener('resize',position)
  $('modelDetails').onclick=()=>{panel.hidePopover();returnAgent=anchor!==$('quick');tabs[2].click()}
  let switching=false
- const busy=()=>!data||active||agentBusy||voiceBusy||switching||['로딩','생성 중'].includes(data.state)
+ const busy=()=>!data||active||agentBusy||voiceBusy||switching||['로딩','생성 중','측정 중'].includes(data.state)
  for(const id of ['quick','agentPick','projectPick']){
  const trigger=$(id)
  trigger.setAttribute('aria-haspopup','dialog')

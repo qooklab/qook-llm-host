@@ -276,7 +276,7 @@ async function engineReady(signal){
  for(;;){
   signal?.throwIfAborted()
   const s=await (await api('state',undefined,signal)).json()
-  if(s.state!=='로딩'&&s.state!=='생성 중')return s
+  if(!['로딩','생성 중','측정 중'].includes(s.state))return s
   await pause(500)
  }
 }
