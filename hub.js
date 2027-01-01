@@ -40,11 +40,12 @@ async function files(repo){
  const m=await hub('files',{Repo:repo})
  const link=node('a',say('배포 페이지 ↗','Model page ↗'));link.href='https://huggingface.co/'+m.repo;link.target='_blank';link.rel='noopener noreferrer'
  const facts=[m.params&&say('파라미터 ','parameters ')+(m.params/1e9).toFixed(2)+'B',m.context&&say('최대 문맥 ','max context ')+m.context.toLocaleString(),m.arch,m.languages?.length&&say('언어 ','languages ')+m.languages.slice(0,8).join(', '),say('측정 결과 없음','not measured'),m.gated&&say('배포처 동의 필요','requires agreement')].filter(Boolean).join(' · ')
- $('hubDetail').replaceChildren(node('strong',m.repo),node('small',about(m)),node('small',facts),link,...m.files.map(f=>{
+ const noChat=m.noChat?say('대화 서식이 없습니다. 질문에 답하지 않는 기본 모델일 수 있으니 -it, -instruct, -chat이 붙은 모델을 권합니다.','No chat template. This may be a base model that does not answer questions; prefer one marked -it, -instruct or -chat.'):''
+ $('hubDetail').replaceChildren(node('strong',m.repo),node('small',about(m)),node('small',facts),noChat&&node('strong',noChat),link,...m.files.map(f=>{
   const row=node('div','','row')
   row.append(node('span',f.name),node('small',[f.quant,gb(f.size),f.vision?say('이미지 이해용 파일','vision projector'):fits(f.size)].filter(Boolean).join(' · ')))
   row.append(f.installed?node('small',say('설치됨','Installed')):button(say('내려받기','Download'),async()=>{
-   if(!confirm(say('내려받을까요?','Download this file?')+'\n\n'+f.name+'\nhuggingface.co/'+m.repo+'\n'+gb(f.size)+'\n'+say('라이선스: ','License: ')+(m.license||say('표기 없음','not stated'))))return
+   if(!confirm(say('내려받을까요?','Download this file?')+'\n\n'+f.name+'\nhuggingface.co/'+m.repo+'\n'+gb(f.size)+'\n'+say('라이선스: ','License: ')+(m.license||say('표기 없음','not stated'))+(noChat&&'\n\n'+noChat)))return
    await hub('download',{Repo:m.repo,File:f.name});await refresh()
   }))
   return row

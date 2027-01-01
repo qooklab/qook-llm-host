@@ -43,20 +43,22 @@ var countries = map[string]string{
 }
 
 type hubModel struct {
-	Repo      string    `json:"repo"`
-	Developer string    `json:"developer"`
-	Country   string    `json:"country"`
-	Created   string    `json:"created"`
-	Downloads int       `json:"downloads"`
-	License   string    `json:"license"`
-	Languages []string  `json:"languages"`
-	Abilities []string  `json:"abilities"`
-	Gated     bool      `json:"gated"`
-	Params    float64   `json:"params,omitempty"`
-	Context   int       `json:"context,omitempty"`
-	Arch      string    `json:"arch,omitempty"`
-	Revision  string    `json:"revision,omitempty"`
-	Files     []hubGGUF `json:"files,omitempty"`
+	Repo      string   `json:"repo"`
+	Developer string   `json:"developer"`
+	Country   string   `json:"country"`
+	Created   string   `json:"created"`
+	Downloads int      `json:"downloads"`
+	License   string   `json:"license"`
+	Languages []string `json:"languages"`
+	Abilities []string `json:"abilities"`
+	Gated     bool     `json:"gated"`
+	Params    float64  `json:"params,omitempty"`
+	Context   int      `json:"context,omitempty"`
+	Arch      string   `json:"arch,omitempty"`
+	// NoChat marks a file that declares no chat template, as base models do.
+	NoChat   bool      `json:"noChat,omitempty"`
+	Revision string    `json:"revision,omitempty"`
+	Files    []hubGGUF `json:"files,omitempty"`
 }
 
 type hubGGUF struct {
@@ -85,6 +87,7 @@ type hubAnswer struct {
 		Total   float64 `json:"total"`
 		Arch    string  `json:"architecture"`
 		Context int     `json:"context_length"`
+		Chat    string  `json:"chat_template"`
 	} `json:"gguf"`
 	Siblings []struct {
 		Name string `json:"rfilename"`
@@ -238,6 +241,7 @@ func hubFiles(ctx context.Context, repo string, all bool) (hubModel, error) {
 		}
 	}
 	m.Params, m.Context, m.Arch, m.Revision = a.GGUF.Total, a.GGUF.Context, a.GGUF.Arch, a.SHA
+	m.NoChat = a.GGUF.Arch != "" && a.GGUF.Chat == ""
 	m.Files = []hubGGUF{}
 	for _, f := range a.Siblings {
 		if f.LFS == nil || !modelFile.MatchString(f.Name) || splitPart.MatchString(f.Name) {

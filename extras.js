@@ -272,8 +272,8 @@ $('docClear').onclick=async()=>{
 }
 listDocs()
 
-// The same three switches sit in Settings and beside the input.
-const switches=[['useThink','think'],['useTools','tools'],['useDocs','docs']]
+// The same switches sit in Settings and beside the input.
+const switches=[['useThink','think'],['useTools','tools'],['useDocs','docs'],['useRecall','recall']]
 function showSwitches(){
  for(const [id,key] of switches)$(id).checked=pref(key)==='on'
  for(const b of document.querySelectorAll('[data-pref]'))b.setAttribute('aria-pressed',String(pref(b.dataset.pref)==='on'))

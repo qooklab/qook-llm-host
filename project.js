@@ -442,7 +442,7 @@ async function agent(task){
   await research(task)
   const steps=el('planFirst').checked?await plan(task):''
   history.push({role:'user',content:[...notes,task,steps&&'Follow this plan:\n'+steps].filter(Boolean).join('\n\n')});notes=[];started=true
-  let previous='',unchecked=false,allowed=false,failures=0,lastFailure=null
+  let previous='',unchecked=false,reminded=false,allowed=false,failures=0,lastFailure=null
   for(let i=1;i<=maxSteps+failures*4;i++){
    status(ui('생각 중… ','Thinking… ')+i+' / '+(maxSteps+failures*4))
    const messages=buildMessages(system(task),history,inputBudget())
@@ -452,6 +452,12 @@ async function agent(task){
    const action=parseAction(reply)
    if(action.tool==='answer'){
     say(action.text);status('')
+    if(!reminded&&unsentEdit(reply)){
+     reminded=true
+     step(ui('파일은 바뀌지 않았습니다 · 명령 줄을 다시 요청합니다','No file was changed · asking for the command line'),'')
+     history.push({role:'user',content:'Nothing was changed: your reply has code but no @edit or @write line. If the task needs a file changed, reply now with "@edit path" and the old and new blocks, or "@write path" and the complete file. If it does not, answer in words only.'+(english?'':'\n(설명은 반드시 한국어로)')})
+     continue
+    }
     const line=verifyLine()
     if(!unchecked||!line){cue('arrive');return}
     const entry=add({kind:'command',line,state:'pending'})

@@ -4,8 +4,14 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const agent=fs.readFileSync(__dirname+'/agent.js','utf8')
 const context={}
 vm.runInNewContext(agent.slice(0,agent.indexOf('// Browser-owned'))+fs.readFileSync(__dirname+'/agentcore.js','utf8')
- +';Object.assign(globalThis,{tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature,diffHunks,applyChosen})',context)
+ +';Object.assign(globalThis,{tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature,diffHunks,applyChosen,earlierAsks,unsentEdit})',context)
 const {tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature,diffHunks,applyChosen}=context
+const turn=(n,more)=>({question:'q'+n,answer:'a'+n,...more})
+const six=[0,1,2,3,4,5].map(n=>turn(n))
+assert.equal(context.earlierAsks(six.slice(0,4),4,300),'')
+assert.equal(context.earlierAsks(six,4,300),'- q0\n- q1')
+assert.equal(context.earlierAsks(six,4,2),'- q1')
+assert.equal(context.earlierAsks([turn(0,{cut:true}),...six.slice(1)],4,300),'- q1')
 const plain=x=>JSON.parse(JSON.stringify(x))
 assert.equal(tokens('abcdef'),2)
 assert.equal(clip('한글abc',2),'한글')

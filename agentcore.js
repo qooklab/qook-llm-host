@@ -29,6 +29,13 @@ function parseAction(reply){
  return action
 }
 
+// An answer that carries a change but no command line: an old/new pair, or a
+// code block introduced by a file name. Small models do this, and nothing is saved.
+function unsentEdit(reply){
+ const text=reply.replace(/<think>[\s\S]*?<\/think>/g,'').replace(/\r\n?/g,'\n')
+ return /^\x60{3}old\b[\s\S]*^\x60{3}new\b/m.test(text)||/[\w-]+\.[A-Za-z]{1,5}\b[^\n]*\n(?:[^\n]*\n){0,2}\x60{3}(?!sh\b|bash\b|powershell\b|console\b)\w+\n/.test(text)
+}
+
 // Each SEARCH must point at exactly one place. Indentation drift is tolerated
 // only when the trimmed lines still identify a single block.
 function applyEdits(text,hunks){
@@ -123,4 +130,19 @@ function failureSignature(output){
 function parseRange(arg){
  const m=arg.match(/^(.*?):(\d+)(?:-(\d+))?$/)
  return m?{path:m[1],from:+m[2],to:m[3]?+m[3]:Infinity}:{path:arg,from:1,to:Infinity}
+}
+
+// What the user said in turns that no longer fit the recent window, current
+// topic only, quoted as written. The newest stay when the budget runs out.
+function earlierAsks(turns,recent,budget){
+ let start=turns.length
+ while(start>0&&!turns[start-1].cut)start--
+ const lines=[]
+ let used=0
+ for(let i=turns.length-recent-1;i>=start;i--){
+  const line='- '+clip(turns[i].question.replace(/\s+/g,' '),60)
+  used+=tokens(line);if(used>budget)break
+  lines.unshift(line)
+ }
+ return lines.join('\n')
 }

@@ -63,7 +63,7 @@ func TestHubDownload(t *testing.T) {
 		t.Fatal(err, found)
 	}
 	m, err := hubFiles(ctx, "good/tiny-GGUF", false)
-	if err != nil || len(m.Files) != 2 || m.Files[0].Quant != "Q4_K_M" || m.Developer != "google" || m.Country != "미국" || m.License != "gemma" {
+	if err != nil || len(m.Files) != 2 || m.Files[0].Quant != "Q4_K_M" || m.Developer != "google" || m.Country != "미국" || m.License != "gemma" || !m.NoChat {
 		t.Fatal(err, m)
 	}
 	wait := func() download {

@@ -253,6 +253,8 @@ form.onsubmit=async e=>{
  let out=''
  try{
   const sources=await prepare(messages,text)
+  const earlier=pref('recall')==='on'?earlierAsks(turns,recentTurns,300):''
+  if(earlier){const last=messages.at(-1);last.content=(english?'[Earlier in this chat I said the following; use it if the question needs it]':'[이 대화 앞부분에서 내가 한 말. 질문에 필요하면 이 내용으로 답하세요]')+'\n'+earlier+'\n\n'+last.content}
   images=[];showImages()
   const res=await converse(messages,active.signal,answer)
   out=res.content
@@ -260,7 +262,7 @@ form.onsubmit=async e=>{
   const used=(messages.length-1)/2-res.dropped,usage=res.usage
   const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',res.speed&&res.speed.toFixed(1)+' tok/s',
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
-   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
+   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',earlier?say('앞에서 한 말 함께 보냄','Sent earlier questions'):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
   const context=usage?contextParts(messages,res,sources):undefined
   const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,passages:sources.passages,images:attached.length?attached:undefined}
   cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
