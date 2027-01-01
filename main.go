@@ -45,6 +45,9 @@ var projectScript string
 //go:embed quit.js
 var quitScript string
 
+//go:embed effects.js
+var effectsScript string
+
 var addr = "127.0.0.1:17831"
 
 type Config struct {
@@ -440,7 +443,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+quitScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
 			startupError("Usage: qook-llm-host --project PATH")
