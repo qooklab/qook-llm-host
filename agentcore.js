@@ -90,6 +90,27 @@ function buildMessages(system,history,budget){
  return kept
 }
 
+// The changed blocks of a diff, as [first,end) row ranges.
+function diffHunks(rows){
+ const out=[]
+ for(let i=0;i<rows.length;i++){
+  if(rows[i][0]===' ')continue
+  const first=i
+  while(i<rows.length&&rows[i][0]!==' ')i++
+  out.push([first,i])
+ }
+ return out
+}
+// The text with only the chosen blocks applied.
+function applyChosen(rows,chosen){
+ const hunks=diffHunks(rows),lines=[]
+ rows.forEach(([mark,line],i)=>{
+  const h=hunks.findIndex(([a,b])=>i>=a&&i<b),take=h<0||chosen.includes(h)
+  if(mark===' '||mark==='+'&&take||mark==='-'&&!take)lines.push(line)
+ })
+ return lines.join('\n')
+}
+
 // What a failed run is about, without the parts that differ between two runs of
 // the same failure, such as durations, addresses and line numbers.
 function failureSignature(output){

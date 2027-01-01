@@ -4,8 +4,8 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const agent=fs.readFileSync(__dirname+'/agent.js','utf8')
 const context={}
 vm.runInNewContext(agent.slice(0,agent.indexOf('// Browser-owned'))+fs.readFileSync(__dirname+'/agentcore.js','utf8')
- +';Object.assign(globalThis,{tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature})',context)
-const {tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature}=context
+ +';Object.assign(globalThis,{tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature,diffHunks,applyChosen})',context)
+const {tokens,clip,parseAction,applyEdits,diffLines,buildMessages,parseRange,failureSignature,diffHunks,applyChosen}=context
 const plain=x=>JSON.parse(JSON.stringify(x))
 assert.equal(tokens('abcdef'),2)
 assert.equal(clip('한글abc',2),'한글')
@@ -33,6 +33,12 @@ assert.deepEqual(plain(diffLines('a\nb\nc','a\nB\nc')),[[' ','a'],['-','b'],['+'
 
 assert.equal(failureSignature('--- FAIL: TestA (0.01s)\n    a_test.go:12: expected 3, got 4\nFAIL 0.3s'),failureSignature('--- FAIL: TestA (0.07s)\n    a_test.go:14: expected 3, got 4\nFAIL 1.9s'))
 assert.notEqual(failureSignature('error: x is undefined'),failureSignature('error: y is undefined'))
+
+const two=diffLines('a\nb\nc\nd\n','A\nb\nc\nD\n')
+assert.equal(diffHunks(two).length,2)
+assert.equal(applyChosen(two,[0,1]),'A\nb\nc\nD\n')
+assert.equal(applyChosen(two,[1]),'a\nb\nc\nD\n')
+assert.equal(applyChosen(two,[]),'a\nb\nc\nd\n')
 
 const history=[]
 for(let i=0;i<10;i++)history.push({role:'user',content:'u'+i+' '+'a'.repeat(300)},{role:'assistant',content:'r'+i})

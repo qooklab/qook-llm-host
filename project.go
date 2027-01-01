@@ -44,6 +44,7 @@ type projectRequest struct {
 	Paths                 []string
 	Files                 []change
 	Budget                int
+	Task, Title           string
 }
 
 func (p *workspace) connect(folder string) error {
@@ -280,7 +281,16 @@ $top.Close()`)
 		}
 		return files, nil
 	case "save":
+		if q.Task != "" {
+			if err := keepBefore(p.root, p.location, q.Task, q.Title, q.Files); err != nil {
+				return nil, fmt.Errorf("Restore point not saved: %w", err)
+			}
+		}
 		return saveSources(p.root, q.Files)
+	case "checkpoints":
+		return listCheckpoints(p.root, p.location)
+	case "restore":
+		return restoreCheckpoint(p.root, p.location, q.Task, q.Paths)
 	case "run":
 		a, e := p.root.Stat(".")
 		b, err := os.Stat(p.location)

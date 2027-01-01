@@ -5,7 +5,7 @@ Windows/Linux에서 로컬 GGUF 모델을 실행하는 개인 학습 프로젝�
 ## 구조
 - Go 표준 라이브러리 서버(`*.go`)가 llama.cpp의 llama-server를 자식 프로세스로 관리합니다.
 - 화면은 프레임워크 없는 JS이며 `index.html`에 합쳐 실행 파일에 포함합니다. 최상위 const는 파일 사이에 공유됩니다.
-- Code Agent: `project.go`(폴더 접근·명령), `index.go`/`ignore.go`(색인), `context.go`(관련 코드), `project.js`(작업 반복), `agentcore.js`(순수 함수).
+- Code Agent: `project.go`(폴더 접근·명령), `index.go`/`ignore.go`(색인), `context.go`(관련 코드), `checkpoint.go`(복원 지점), `project.js`(작업 반복), `agentcore.js`(순수 함수).
 
 ## 확인
     gofmt -l *.go

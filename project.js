@@ -9,7 +9,7 @@ const maxSteps=12
 let session,controller,names=[],history=[],notes=[],entries=[],taskId=crypto.randomUUID()
 // The folder's own instructions, and a line per step so that old steps are still
 // known after their messages no longer fit the context.
-let guide='',trail=[]
+let guide='',trail=[],applyAll=false
 // From the project index: what the project is, and code that fits the request.
 let overview='',snippets=[],info=null
 
@@ -54,8 +54,16 @@ function diffView(e,readonly){
  const plus=rows.filter(r=>r[0]==='+').length,minus=rows.filter(r=>r[0]==='-').length
  card.append(make('strong',(e.isNew?ui('새 파일 ','New file '):ui('수정 ','Edit '))+e.path+'  +'+plus+' −'+minus))
  const pre=make('pre','','diff'),near=i=>rows.slice(Math.max(0,i-3),i+4).some(r=>r[0]!==' ')
+ // Several blocks of changes can be approved one by one.
+ const hunks=diffHunks(rows),pick=e.state==='pending'&&!readonly&&hunks.length>1
  let gap=false
  rows.forEach(([mark,line],i)=>{
+  const h=pick?hunks.findIndex(x=>x[0]===i):-1
+  if(h>=0){
+   const label=make('label','','hunk'),box=make('input')
+   box.type='checkbox';box.checked=true;box.value=h
+   label.append(box,' '+ui('변경 ','Change ')+(h+1)+' / '+hunks.length);pre.append(label)
+  }
   if(!near(i)){if(!gap)pre.append(make('span','⋯','gap'));gap=true;return}
   gap=false;pre.append(make('span',mark+' '+line,mark==='+'?'plus':mark==='-'?'minus':''))
  })
@@ -178,10 +186,11 @@ async function adoptOldLogs(){
 }
 
 // Resolves true when approved. Stopping the run rejects it.
-function approve(entry,label){
+function approve(entry,label,extra){
  return new Promise((ok,no)=>{
   const card=nodes.get(entry),row=make('div','','row'),yes=make('button',label,'go'),skip=make('button',ui('건너뛰기','Skip'))
   row.append(yes,skip);card.append(row)
+  if(extra){const more=make('button',extra.label);more.onclick=()=>{extra.run();answer(true)};row.append(more)}
   const signal=controller.signal,stop=()=>{entry.state='skipped';update(entry);no(new DOMException('','AbortError'))}
   const answer=v=>{signal.removeEventListener('abort',stop);row.remove();ok(v)}
   yes.onclick=()=>answer(true);skip.onclick=()=>answer(false)
@@ -315,17 +324,31 @@ function testCommand(){
 }
 // old is the file as read, or null for a new one.
 async function save(path,old,after){
- const before=old?lf(old.Text):'',text=old?.Text.includes('\r\n')?after.replace(/\n/g,'\r\n'):after
+ const before=old?lf(old.Text):''
+ let text=old?.Text.includes('\r\n')?after.replace(/\n/g,'\r\n'):after
  const entry=add({kind:'change',path,before,after,isNew:!old,raw:old?.Text??'',state:'pending'})
- if(!await approve(entry,ui('적용','Apply'))){entry.state='skipped';update(entry);return 'The user rejected this change. Ask what they want, or propose something else.'}
- await request('save',{Files:[{Path:path,Version:old?.Version||'',Text:text}]})
+ const rejected='The user rejected this change. Ask what they want, or propose something else.'
+ let note=''
+ if(!applyAll){
+  const card=()=>[...nodes.get(entry).querySelectorAll('.hunk input')]
+  const ok=await approve(entry,ui('적용','Apply'),{label:ui('남은 변경 모두 적용','Apply all from here'),run:()=>applyAll=true})
+  if(!ok){entry.state='skipped';update(entry);return rejected}
+  const boxes=card(),chosen=boxes.filter(b=>b.checked).map(b=>+b.value)
+  if(boxes.length&&chosen.length<boxes.length){
+   if(!chosen.length){entry.state='skipped';update(entry);return rejected}
+   entry.after=applyChosen(diffLines(before,after),chosen)
+   text=old?.Text.includes('\r\n')?entry.after.replace(/\n/g,'\r\n'):entry.after
+   note=' The user applied only '+chosen.length+' of '+boxes.length+' changes. @read the file before going on.'
+  }
+ }
+ await request('save',{Task:taskId,Title:taskTitle(entries),Files:[{Path:path,Version:old?.Version||'',Text:text}]})
  await scan()
  entry.version=(await readText(path)).Version;entry.state='saved';update(entry)
  // The excerpt of this file is now out of date.
  snippets=snippets.filter(s=>s.path!==path)
- if(verifyLine())return 'Saved '+path+'. It is checked automatically when you finish.'
+ if(verifyLine())return 'Saved '+path+'.'+note+' It is checked automatically when you finish.'
  const test=testCommand()
- return 'Saved '+path+'.'+(test?' If the task changed behaviour, verify it with @run '+test+' and fix any failure.':'')
+ return 'Saved '+path+'.'+note+(test?' If the task changed behaviour, verify it with @run '+test+' and fix any failure.':'')
 }
 async function undo(entry){
  const now=await readText(entry.path)
@@ -419,7 +442,7 @@ async function agent(task){
  try{
   const name=names.find(n=>/^(AGENTS|CLAUDE|QOOK)\.md$/i.test(n))
   guide=name?clip((await readText(name)).Text,Math.floor(inputBudget()*.15)):''
-  overview='';snippets=[];info=null
+  overview='';snippets=[];info=null;applyAll=false
   await research(task)
   const steps=el('planFirst').checked?await plan(task):''
   history.push({role:'user',content:[...notes,task,steps&&'Follow this plan:\n'+steps].filter(Boolean).join('\n\n')});notes=[];started=true
@@ -512,6 +535,35 @@ function fileDetail(f,text){
  const head=[found.symbols?.map(s=>s.kind+' '+s.name+'  :'+s.line).join('\n'),found.deps?.length&&'→ '+found.deps.join(', ')].filter(Boolean).join('\n')
  return head?head+'\n\n────────\n'+text:text
 }
+// Restore points are kept by the host, so they outlast the page and the app.
+async function listRestore(){
+ const list=await request('checkpoints')
+ const label={changed:ui('복원 가능','Can be restored'),restored:ui('이전 상태','As before'),conflict:ui('이후에 수정됨 · 건너뜀','Changed since · left alone')}
+ el('restoreList').replaceChildren(...list.map(c=>{
+  const card=make('div','','card')
+  card.append(make('strong',c.title||c.id),make('small',new Date(c.time).toLocaleString(english?'en-US':'ko-KR')))
+  for(const f of c.files){
+   const row=make('div','','row')
+   row.append(make('span',(f.isNew?ui('[새 파일] ','[new] '):'')+f.path),make('small',label[f.state]))
+   if(f.state==='changed'){const b=make('button',ui('복원','Restore'));b.onclick=()=>busy(()=>restore(c,[f.path]));row.append(b)}
+   card.append(row)
+  }
+  if(c.files.some(f=>f.state==='changed')){const b=make('button',ui('작업 전체 복원','Restore the whole task'),'undo');b.onclick=()=>busy(()=>restore(c,[]));card.append(b)}
+  return card
+ }))
+ if(!list.length)el('restoreList').append(make('p',ui('아직 복원 지점이 없습니다. Code Agent가 파일을 바꾸면 생깁니다.','No restore points yet. One is made when Code Agent changes a file.')))
+}
+async function restore(point,paths){
+ const r=await request('restore',{Task:point.id,Paths:paths})
+ await scan();await listRestore()
+ for(const e of entries)if(e.kind==='change'&&e.state==='saved'&&r.restored.includes(e.path)){e.state='undone';update(e)}
+ snippets=snippets.filter(s=>!r.restored.includes(s.path))
+ if(r.restored.length){notes.push('I restored these files to how they were before the task: '+r.restored.join(', ')+'.');keep()}
+ status(ui('복원 ','Restored ')+r.restored.length+ui('개','')+(r.skipped.length?ui(' · 건너뜀 ',' · left alone ')+r.skipped.join(', '):''))
+ el('restoreStatus').textContent=el('projectStatus').textContent
+}
+el('viewRestore').onclick=()=>busy(async()=>{el('restoreStatus').textContent='';await listRestore();el('restoreDialog').showModal()})
+el('restoreClose').onclick=()=>el('restoreDialog').close()
 // Read-only look at the project's files, for the person rather than the model.
 function listFiles(){
  const wanted=el('fileFilter').value.toLowerCase()
