@@ -17,6 +17,22 @@ func alert(s string) {
 	syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(title)), 48)
 }
 
+// cpuTimes returns the busy and total processor time since start.
+func cpuTimes() (busy, total uint64) {
+	var idle, kernel, user syscall.Filetime
+	ok, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetSystemTimes").Call(uintptr(unsafe.Pointer(&idle)), uintptr(unsafe.Pointer(&kernel)), uintptr(unsafe.Pointer(&user)))
+	if ok == 0 {
+		return 0, 0
+	}
+	ticks := func(f syscall.Filetime) uint64 { return uint64(f.HighDateTime)<<32 | uint64(f.LowDateTime) }
+	// Kernel time includes the idle time.
+	total = ticks(kernel) + ticks(user)
+	return total - ticks(idle), total
+}
+
+// Windows gives no processor temperature without a driver or administrator rights.
+func cpuTempC() *float64 { return nil }
+
 func ramMiB() [2]uint64 {
 	var m struct {
 		Length, Load     uint32

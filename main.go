@@ -48,6 +48,9 @@ var hubScript string
 //go:embed bench.js
 var benchScript string
 
+//go:embed perf.js
+var perfScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -329,6 +332,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		projects.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.Path == "/api/perf" {
+		perfAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/bench" {
 		benchAPI(w, r)
 		return
@@ -436,6 +443,7 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 		defer cancel()
 		state = "생성 중"
+		model := cfg.Model
 		event("생성 시작")
 		lock.Unlock()
 		now := time.Now()
@@ -499,7 +507,9 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		result = "중단"
-		if relay(w, res.Body) {
+		tap := &answerTap{sampler: sampler{since: now}}
+		defer tap.record(model)
+		if relay(w, io.TeeReader(res.Body, tap)) {
 			result = "생성 완료"
 		}
 	default:
@@ -545,7 +555,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+perfScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
@@ -599,6 +609,7 @@ func main() {
 	srv := http.Server{Handler: http.HandlerFunc(api), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
 	go monitor()
 	go watchIdle()
+	go watchPerf()
 	go srv.Serve(l)
 	removeTray, shown := startTray(showApp, requestQuit)
 	if shown {

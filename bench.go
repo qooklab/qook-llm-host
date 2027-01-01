@@ -95,47 +95,56 @@ type benchSample struct {
 	outputSpeed  float64
 }
 
-// readSample reads one streamed answer and the timings the engine adds to it.
+// sampler reads one streamed answer and the timings the engine adds to it.
+type sampler struct {
+	benchSample
+	since time.Time
+}
+
+func (s *sampler) line(text string) {
+	data, ok := strings.CutPrefix(text, "data: ")
+	if !ok || data == "[DONE]" {
+		return
+	}
+	var chunk struct {
+		Choices []struct {
+			Delta struct {
+				Content   string `json:"content"`
+				Reasoning string `json:"reasoning_content"`
+			} `json:"delta"`
+		} `json:"choices"`
+		Timings *struct {
+			PromptN     int     `json:"prompt_n"`
+			PromptSpeed float64 `json:"prompt_per_second"`
+			OutputN     int     `json:"predicted_n"`
+			OutputSpeed float64 `json:"predicted_per_second"`
+		} `json:"timings"`
+	}
+	if json.Unmarshal([]byte(data), &chunk) != nil {
+		return
+	}
+	if s.first == 0 && len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content+chunk.Choices[0].Delta.Reasoning != "" {
+		s.first = float64(time.Since(s.since).Microseconds()) / 1000
+	}
+	if t := chunk.Timings; t != nil {
+		s.promptTokens, s.promptSpeed, s.outputTokens, s.outputSpeed = t.PromptN, t.PromptSpeed, t.OutputN, t.OutputSpeed
+	}
+}
+
 func readSample(stream io.Reader, since time.Time) (benchSample, error) {
-	var s benchSample
+	s := sampler{since: since}
 	lines := bufio.NewScanner(stream)
 	lines.Buffer(make([]byte, 64<<10), 1<<20)
 	for lines.Scan() {
-		data, ok := strings.CutPrefix(lines.Text(), "data: ")
-		if !ok || data == "[DONE]" {
-			continue
-		}
-		var chunk struct {
-			Choices []struct {
-				Delta struct {
-					Content   string `json:"content"`
-					Reasoning string `json:"reasoning_content"`
-				} `json:"delta"`
-			} `json:"choices"`
-			Timings *struct {
-				PromptN     int     `json:"prompt_n"`
-				PromptSpeed float64 `json:"prompt_per_second"`
-				OutputN     int     `json:"predicted_n"`
-				OutputSpeed float64 `json:"predicted_per_second"`
-			} `json:"timings"`
-		}
-		if json.Unmarshal([]byte(data), &chunk) != nil {
-			continue
-		}
-		if s.first == 0 && len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content+chunk.Choices[0].Delta.Reasoning != "" {
-			s.first = float64(time.Since(since).Microseconds()) / 1000
-		}
-		if t := chunk.Timings; t != nil {
-			s.promptTokens, s.promptSpeed, s.outputTokens, s.outputSpeed = t.PromptN, t.PromptSpeed, t.OutputN, t.OutputSpeed
-		}
+		s.line(lines.Text())
 	}
 	if err := lines.Err(); err != nil {
-		return s, err
+		return s.benchSample, err
 	}
 	if s.outputTokens == 0 || s.first == 0 {
-		return s, errors.New("측정 불가 · 엔진이 시간을 알려 주지 않았습니다")
+		return s.benchSample, errors.New("측정 불가 · 엔진이 시간을 알려 주지 않았습니다")
 	}
-	return s, nil
+	return s.benchSample, nil
 }
 
 func askOnce(ctx context.Context, tokens int) (benchSample, error) {

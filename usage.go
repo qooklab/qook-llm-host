@@ -18,13 +18,14 @@ import (
 type GPUReading struct {
 	Name                 string
 	Percent, Used, Total int
+	Temp, Power          *float64 // nil where the driver does not tell
 }
 
 var gpuReading atomic.Pointer[GPUReading]
 
 func parseGPU(line string) *GPUReading {
 	f := strings.Split(strings.Split(line, "\n")[0], ",")
-	if len(f) != 4 {
+	if len(f) < 4 {
 		return nil
 	}
 	val := func(i int) (int, error) { return strconv.Atoi(strings.TrimSpace(f[i])) }
@@ -34,7 +35,15 @@ func parseGPU(line string) *GPUReading {
 	if a != nil || b != nil || c != nil || t <= 0 {
 		return nil
 	}
-	return &GPUReading{strings.TrimSpace(f[0]), p, u, t}
+	sensor := func(i int) *float64 {
+		if i < len(f) {
+			if v, err := strconv.ParseFloat(strings.TrimSpace(f[i]), 64); err == nil {
+				return &v
+			}
+		}
+		return nil
+	}
+	return &GPUReading{strings.TrimSpace(f[0]), p, u, t, sensor(4), sensor(5)}
 }
 func monitor() {
 	path, e := exec.LookPath("nvidia-smi")
@@ -43,7 +52,7 @@ func monitor() {
 	}
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		cmd := exec.CommandContext(ctx, path, "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits")
+		cmd := exec.CommandContext(ctx, path, "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits")
 		hideWindow(cmd)
 		b, e := cmd.Output()
 		cancel()
