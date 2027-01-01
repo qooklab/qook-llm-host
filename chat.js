@@ -45,6 +45,31 @@ async function persist(){
   localStorage.setItem('recent',thread);await listHistory()
  }catch{note('저장 공간 부족 또는 브라우저 제한으로 대화를 저장하지 못했습니다.')}
 }
+// Small models answer old questions again when given the whole conversation, so
+// only a short window is sent, and nothing from before a topic break.
+const recentTurns=4
+function buildChat(turns,text,english){
+ const messages=[]
+ for(let i=turns.length-1;i>=0&&turns.length-i<=recentTurns&&!turns[i].cut;i--){
+  // The latest answer stays whole for "fix that code"; older ones are shortened.
+  const answer=turns[i].answer,short=i===turns.length-1||answer.length<=1500?answer:answer.slice(0,1500)+' …'
+  messages.unshift({role:'user',content:turns[i].question},{role:'assistant',content:short})
+ }
+ const focus=english?'(Answer only this message. Use the earlier conversation only if it follows on from it.)':'(이번 질문에만 답해 주세요. 앞 대화는 이 질문이 이어서 물을 때만 참고하고, 이전 질문에 다시 답하지 마세요.)'
+ messages.push({role:'user',content:messages.length?text+'\n\n'+focus:text})
+ return messages
+}
+function topicBreak(){$('chat').append(node('div','여기부터 새 주제 · 위 대화는 모델에 보내지 않습니다','msg cut'))}
+function syncTopic(){
+ $('topic').hidden=!turns.length
+ $('topic').setAttribute('aria-pressed',String(!!turns.at(-1)?.cut))
+}
+$('topic').onclick=async()=>{
+ const last=turns.at(-1);if(!last||active)return
+ last.cut=!last.cut
+ if(last.cut)topicBreak();else $('chat').querySelector('.cut:last-child')?.remove()
+ syncTopic();scrollDown();$('q').focus();await persist()
+}
 function metrics(){
  const sum=turns.reduce((s,t)=>s+(t.usage?.total_tokens||0),0)
  const u=turns.at(-1)?.usage
@@ -53,13 +78,14 @@ function metrics(){
 function blank(){
  turns=[];thread=crypto.randomUUID()
  $('threads').value='';historyList();$('chat').querySelectorAll('.msg').forEach(x=>x.remove())
- $('intro').hidden=false;$('q').value='';metrics();note('')
+ $('intro').hidden=false;$('q').value='';metrics();note('');syncTopic()
  try{localStorage.removeItem('recent')}catch{}
 }
 function restore(id){
  const record=records.find(x=>x.id===id);if(!record||active)return
  blank();thread=id;turns=record.turns;$('threads').value=id;historyList();$('intro').hidden=true
- for(const t of turns){bubble(t.question,'mine');renderAnswer(bubble(''),t)}
+ for(const t of turns){bubble(t.question,'mine');renderAnswer(bubble(''),t);if(t.cut)topicBreak()}
+ syncTopic()
  if(saving)localStorage.setItem('recent',thread)
  metrics();tabs[0].click();scrollDown()
 }
@@ -131,6 +157,9 @@ function renderAnswer(parent,t){
  const read=node('button','답변 읽기 / 정지','read');read.onclick=()=>speak(t.answer);parent.append(read)
 }
 function scrollDown(){$('chat').scrollTop=$('chat').scrollHeight}
+// Streaming text follows only a reader who is already at the end.
+const atEnd=el=>el.scrollHeight-el.scrollTop-el.clientHeight<24
+function follow(el,change){const stay=atEnd(el);change();if(stay)el.scrollTop=el.scrollHeight}
 $('attach').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return
@@ -148,23 +177,16 @@ form.onsubmit=async e=>{
  if(active){active.abort();return}
  const text=$('q').value.trim();if(!text||voiceBusy||$('send').disabled)return
  const source=data.config.Model+' · '+data.device
- const user={role:'user',content:text},messages=[user]
- let bytes=new TextEncoder().encode(JSON.stringify(user)).length
- for(let i=turns.length-1;i>=0;i--){
-  const pair=[{role:'user',content:turns[i].question},{role:'assistant',content:turns[i].answer}]
-  bytes+=new TextEncoder().encode(JSON.stringify(pair)).length
-  if(bytes>1500000)break
-  messages.unshift(...pair)
- }
+ const messages=buildChat(turns,text,english)
  cue('send');active=new AbortController();$('send').textContent='중지'
- for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','q'])$(id).disabled=true
+ for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','topic','q'])$(id).disabled=true
  $('intro').hidden=true;$('q').value='';note('')
  const mine=bubble(text,'mine'),answer=bubble('생성 중…')
  const started=performance.now()
  let out='',rest='',speed=0,usage,limit=false
  try{
   const res=await api('chat',messages,active.signal)
-  const dropped=Number(res.headers.get('X-Dropped-Pairs'))+turns.length-(messages.length-1)/2
+  const used=(messages.length-1)/2-Number(res.headers.get('X-Dropped-Pairs'))
   const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
   while(true){
    const {done,value}=await reader.read();if(done)break
@@ -177,14 +199,14 @@ form.onsubmit=async e=>{
     if(d.choices?.[0]?.finish_reason==='length')limit=true
     out+=d.choices?.[0]?.delta?.content||''
    }
-   answer.textContent=out||'생성 중…';scrollDown()
+   follow($('chat'),()=>answer.textContent=out||'생성 중…')
   }
   if(!out.trim())throw Error('답변이 비었습니다. 다시 시도하세요.')
   const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',speed&&speed.toFixed(1)+' tok/s',
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
-   dropped?'이전 '+dropped+'쌍 제외':'',limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
+   turns.length?(used?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
   const t={question:text,answer:out,info,usage}
-  cue("arrive");turns.push(t);renderAnswer(answer,t);metrics();scrollDown()
+  cue("arrive");turns.push(t);follow($('chat'),()=>renderAnswer(answer,t));metrics()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false
   const card=node('article','','msg');renderAnswer(card,t);$('results').prepend(card)
@@ -197,7 +219,8 @@ form.onsubmit=async e=>{
   note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
  }finally{
   active=null;$('send').textContent='보내기 ↑'
-  for(const id of ['threads','forget','repeat','attach','q'])$(id).disabled=false
+  syncTopic()
+  for(const id of ['threads','forget','repeat','attach','topic','q'])$(id).disabled=false
   $('q').focus();await sync()
  }
 }

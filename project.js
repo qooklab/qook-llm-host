@@ -39,9 +39,7 @@ el('stopProject').onclick=()=>controller?.abort()
 
 function scroll(){el('agent').scrollTop=el('agent').scrollHeight}
 function mount(node){
- const box=el('agent'),follow=box.scrollHeight-box.scrollTop-box.clientHeight<120
- el('agentLog').append(node);el('agentIntro').hidden=true
- if(follow)scroll()
+ follow(el('agent'),()=>{el('agentLog').append(node);el('agentIntro').hidden=true})
  return node
 }
 function diffView(e,readonly){
@@ -222,7 +220,7 @@ async function ask(messages){
     out+=c?.delta?.content||''
     if(c?.finish_reason==='stop')done=true
    }
-   live.textContent=out.slice(-1200)||'…'
+   follow(el('agent'),()=>live.textContent=out.slice(-1200)||'…')
   }
  }finally{live.remove()}
  if(!done||!out.trim())throw Error(ui('응답이 잘렸습니다. 요청을 나눠 주세요.','The reply was cut off. Split the task.'))
