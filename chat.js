@@ -20,13 +20,15 @@ function historyList(){
  const list=$('items')
  list.replaceChildren()
  for(const x of records){
-  const title=x.turns[0].question
+  const title=chatName(x)
   if(!title.toLowerCase().includes($('search').value.trim().toLowerCase()))continue
   const b=node('button','')
   b.setAttribute('aria-current',String(thread===x.id))
   b.append(node('span',title),node('small',new Date(x.time).toLocaleDateString('ko-KR')))
   b.onclick=()=>{if(!$('threads').disabled)restore(x.id)}
-  list.append(b)
+  const row=node('div','','chatRow'),edit=node('button','✎','rename')
+  edit.title=tr('이름 변경');edit.setAttribute('aria-label',edit.title);edit.onclick=()=>renameChat(x.id)
+  row.append(b,edit);list.append(row)
  }
  if(!list.childElementCount)list.append(node('p',records.length?'검색 결과가 없습니다.':'아직 저장된 대화가 없습니다. 자동 저장을 켜면 답변을 받을 때 저장됩니다.'))
 }
@@ -35,16 +37,29 @@ async function listHistory(){
  if(!db)return
  records=(await request(store().getAll())).sort((a,b)=>b.time-a.time)
  $('threads').replaceChildren(new Option('대화 기록 · '+records.length,''),
-  ...records.map(x=>new Option(new Date(x.time).toLocaleDateString('ko-KR')+' · '+x.turns[0].question.slice(0,26),x.id)))
+  ...records.map(x=>new Option(new Date(x.time).toLocaleDateString('ko-KR')+' · '+chatName(x).slice(0,26),x.id)))
  $('threads').value=records.some(x=>x.id===thread)?thread:'';historyList()
 }
 async function persist(){
  if(!db||!saving||!turns.length)return
  try{
-  await request(store('readwrite').put({id:thread,time:Date.now(),turns}))
+  // A rename is kept: read it in the same transaction that rewrites the record.
+  const s=store('readwrite'),record={id:thread,time:Date.now(),turns},old=s.get(thread)
+  await new Promise((ok,no)=>{old.onsuccess=()=>{s.put({...record,name:old.result?.name})};s.transaction.oncomplete=ok;s.transaction.onabort=no})
   localStorage.setItem('recent',thread);await listHistory()
  }catch{note('저장 공간 부족 또는 브라우저 제한으로 대화를 저장하지 못했습니다.')}
 }
+const chatName=x=>x.name||x.turns[0].question
+async function renameChat(id){
+ const record=records.find(x=>x.id===id)
+ if(!db||!record)return note('저장된 대화만 이름을 바꿀 수 있습니다.')
+ const name=prompt(tr('새 이름 (비우면 처음 이름으로 돌아갑니다)'),chatName(record))
+ if(name===null)return
+ const s=store('readwrite'),old=s.get(id)
+ await new Promise((ok,no)=>{old.onsuccess=()=>{if(old.result)s.put({...old.result,name:name.trim().slice(0,80)})};s.transaction.oncomplete=ok;s.transaction.onabort=no})
+ await listHistory()
+}
+$('rename').onclick=()=>renameChat(thread)
 // Small models answer old questions again when given the whole conversation, so
 // only a short window is sent, and nothing from before a topic break.
 const recentTurns=4
@@ -344,7 +359,7 @@ $('importHistory').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f||!db)return
  try{
   const items=JSON.parse(await f.text())
-  if(!Array.isArray(items)||!items.every(x=>typeof x.id==='string'&&Number.isFinite(x.time)&&Array.isArray(x.turns)&&x.turns.length&&x.turns.every(t=>typeof t.question==='string'&&typeof t.answer==='string'&&typeof t.info==='string')))throw Error()
+  if(!Array.isArray(items)||!items.every(x=>typeof x.id==='string'&&Number.isFinite(x.time)&&['string','undefined'].includes(typeof x.name)&&Array.isArray(x.turns)&&x.turns.length&&x.turns.every(t=>typeof t.question==='string'&&typeof t.answer==='string'&&typeof t.info==='string')))throw Error()
   const tx=db.transaction('threads','readwrite')
   const result=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no})
   let n=0

@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,12 +22,20 @@ import (
 )
 
 type workspace struct {
-	mu                     sync.Mutex
 	root                   *os.Root
 	location, secret, pair string
 }
 
-var project workspace
+// Several folders can be open at once; the key sent with a request decides which
+// one it reaches. One lock covers them all, as the page does one thing at a time.
+type workspaces struct {
+	mu   sync.Mutex
+	open []*workspace
+}
+
+const maxFolders = 8
+
+var projects workspaces
 
 type change struct{ Path, Version, Text string }
 type projectRequest struct {
@@ -62,7 +71,7 @@ func (p *workspace) connect(folder string) error {
 	p.secret = ""
 	return nil
 }
-func (p *workspace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (all *workspaces) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Origin") != "http://"+addr {
 		w.WriteHeader(403)
 		return
@@ -74,18 +83,92 @@ func (p *workspace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A browser that paired, by dialog or by code, may reopen the folder later.
 	q.Remember = true
-	if !p.mu.TryLock() {
+	if !all.mu.TryLock() {
 		http.Error(w, "Project busy", 409)
 		return
 	}
-	defer p.mu.Unlock()
-	v, err := p.dispatch(r.Context(), q, r.Header.Get("X-Project"))
+	defer all.mu.Unlock()
+	v, err := all.dispatch(r.Context(), q, r.Header.Get("X-Project"))
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
+}
+
+// connect opens the folder named on the command line, which then waits to be
+// paired with its code.
+func (all *workspaces) connect(folder string) (*workspace, error) {
+	p := new(workspace)
+	if err := p.connect(folder); err != nil {
+		return nil, err
+	}
+	return p, all.add(p)
+}
+
+// add keeps one entry per folder: reconnecting replaces the earlier key.
+func (all *workspaces) add(p *workspace) error {
+	kept := []*workspace{}
+	for _, old := range all.open {
+		if old == p {
+			continue
+		}
+		if sameFolder(old.location, p.location) {
+			old.root.Close()
+			continue
+		}
+		kept = append(kept, old)
+	}
+	if len(kept) >= maxFolders {
+		return errors.New("Disconnect a folder first (8 at most)")
+	}
+	all.open = append(kept, p)
+	return nil
+}
+func sameFolder(a, b string) bool {
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+func (all *workspaces) find(match func(*workspace) bool) *workspace {
+	if i := slices.IndexFunc(all.open, match); i >= 0 {
+		return all.open[i]
+	}
+	return nil
+}
+func (all *workspaces) dispatch(ctx context.Context, q projectRequest, key string) (any, error) {
+	missing := errors.New("Connect the project first")
+	switch q.Action {
+	case "picker", "resume", "pair":
+		p := new(workspace)
+		if q.Action == "pair" {
+			if p = all.find(func(p *workspace) bool { return p.pair != "" && p.pair == q.Code }); p == nil {
+				return nil, missing
+			}
+		}
+		v, err := p.dispatch(ctx, q, "")
+		if err == nil {
+			err = all.add(p)
+		}
+		if err != nil {
+			if q.Action != "pair" && p.root != nil {
+				p.root.Close()
+			}
+			return nil, err
+		}
+		return v, nil
+	}
+	p := all.find(func(p *workspace) bool { return key != "" && p.secret == key })
+	if p == nil {
+		return nil, missing
+	}
+	v, err := p.dispatch(ctx, q, key)
+	if err == nil && q.Action == "close" {
+		all.open = slices.DeleteFunc(all.open, func(x *workspace) bool { return x == p })
+	}
+	return v, err
 }
 func (p *workspace) dispatch(ctx context.Context, q projectRequest, key string) (any, error) {
 	if q.Action == "picker" {
@@ -153,7 +236,7 @@ $top.Close()`)
 		p.secret = ""
 		p.root.Close()
 		p.root = nil
-		os.Remove(rememberFile)
+		forget(p.location)
 		return true, nil
 	case "delete":
 		// Only undoes a file this session created: the content must still match.
@@ -202,21 +285,44 @@ type remembered struct{ Folder, Hash string }
 
 func keyHash(key string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(key))) }
 
+// savedFolders also reads the single entry written by the previous version.
+func savedFolders() []remembered {
+	b, err := os.ReadFile(rememberFile)
+	if err != nil {
+		return nil
+	}
+	var list []remembered
+	if json.Unmarshal(b, &list) != nil {
+		var one remembered
+		if json.Unmarshal(b, &one) == nil && one.Folder != "" {
+			list = []remembered{one}
+		}
+	}
+	return list
+}
+func saveFolders(list []remembered) error {
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(rememberFile, b, 0600)
+}
+func without(folder string) []remembered {
+	return slices.DeleteFunc(savedFolders(), func(r remembered) bool { return sameFolder(r.Folder, folder) })
+}
+func forget(folder string) { saveFolders(without(folder)) }
 func remember(folder string) (string, error) {
 	key := random()
-	b, err := json.Marshal(remembered{folder, keyHash(key)})
-	if err != nil {
-		return "", err
-	}
-	return key, os.WriteFile(rememberFile, b, 0600)
+	list := append(without(folder), remembered{folder, keyHash(key)})
+	return key, saveFolders(list[max(0, len(list)-maxFolders):])
 }
 func recall(key string) (string, error) {
-	var r remembered
-	b, err := os.ReadFile(rememberFile)
-	if err != nil || json.Unmarshal(b, &r) != nil || key == "" || r.Hash != keyHash(key) {
-		return "", errors.New("Choose the project folder again")
+	for _, r := range savedFolders() {
+		if key != "" && r.Hash == keyHash(key) {
+			return r.Folder, nil
+		}
 	}
-	return r.Folder, nil
+	return "", errors.New("Choose the project folder again")
 }
 func excluded(name string) bool {
 	n := strings.ToLower(name)

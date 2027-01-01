@@ -259,7 +259,7 @@ func api(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	if r.URL.Path == "/api/project" {
-		project.ServeHTTP(w, r)
+		projects.ServeHTTP(w, r)
 		return
 	}
 	var c Config
@@ -452,12 +452,14 @@ func main() {
 		return
 	}
 	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {
 			startupError("Usage: qook-llm-host --project PATH")
 			return
 		}
-		if err := project.connect(os.Args[2]); err != nil {
+		var err error
+		if startup, err = projects.connect(os.Args[2]); err != nil {
 			startupError(err.Error())
 			return
 		}
@@ -471,7 +473,7 @@ func main() {
 	os.MkdirAll("models", 0700)
 	l, e := net.Listen("tcp4", addr)
 	if e != nil {
-		if project.root != nil {
+		if startup != nil {
 			startupError("Stop QOOK before using --project")
 			return
 		}
@@ -483,8 +485,8 @@ func main() {
 		return
 	}
 	showConsole(filepath.Dir(exe))
-	if project.root != nil {
-		fmt.Println("   Project:", project.location, "\n   Code Agent pairing code:", project.pair)
+	if startup != nil {
+		fmt.Println("   Project:", startup.location, "\n   Code Agent pairing code:", startup.pair)
 	}
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	lock.Lock()

@@ -30,7 +30,7 @@ func TestProject(t *testing.T) {
 	req := httptest.NewRequest("POST", "http://"+addr+"/api/project", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
-	p.ServeHTTP(res, req)
+	new(workspaces).ServeHTTP(res, req)
 	if res.Code != 403 {
 		t.Fatal("missing origin")
 	}

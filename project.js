@@ -24,6 +24,7 @@ async function busy(fn){
  if(controller)return
  controller=new AbortController()
  el('projectSend').disabled=el('disconnect').disabled=el('newTask').disabled=el('mode').disabled=true
+ el('folders').inert=true
  el('stopProject').hidden=false
  try{await fn()}catch(e){
   const stopped=e.name==='AbortError'
@@ -32,6 +33,7 @@ async function busy(fn){
  }finally{
   controller=null
   el('projectSend').disabled=el('disconnect').disabled=el('newTask').disabled=el('mode').disabled=false
+  el('folders').inert=false
   el('stopProject').hidden=true
  }
 }
@@ -93,7 +95,7 @@ function keep(){
  if(!session||!saving||!entries.length)return
  let from=Math.max(0,history.length-40);from+=from%2
  const record={id:taskId,root:session.root,time:Date.now(),title:taskTitle(entries),history:history.slice(from),notes:[...notes],entries:entries.slice(-60)}
- taskStore('readwrite',s=>s.put(record)).then(listTasks).catch(()=>status(ui('작업 기록을 저장하지 못했습니다.','Could not save the task history.')))
+ taskStore('readwrite',s=>{const old=s.get(record.id);old.onsuccess=()=>s.put({...record,name:old.result?.name});return old}).then(listTasks).catch(()=>status(ui('작업 기록을 저장하지 못했습니다.','Could not save the task history.')))
 }
 const past=e=>e.state==='pending'?{...e,state:'skipped'}:e
 function loadTask(record){
@@ -112,12 +114,21 @@ el('pastClose').onclick=()=>el('pastDialog').close()
 function showTask(record){
  if(controller)return
  if(session?.root===record.root)return loadTask(record)
- const last=lastFolder()
- if(session||last?.root!==record.root)return showPast(record)
+ const folder=folders.find(f=>f.root===record.root)
+ if(!folder)return showPast(record)
  busy(async()=>{
-  try{await open('resume',last.key);loadTask(record)}
+  try{
+   if(folder.session){stash();await show(folder)}else await reopen(folder)
+   loadTask(record)
+  }
   catch(e){if(e.name==='AbortError')throw e;showPast(record)}
  })
+}
+async function renameTask(record){
+ const name=prompt(ui('새 이름 (비우면 처음 이름으로 돌아갑니다)','New name (leave empty for the original)'),record.name||record.title)
+ if(name===null)return
+ await taskStore('readwrite',s=>s.put({...record,name:name.trim().slice(0,80)}))
+ listTasks()
 }
 async function removeTask(record){
  if(controller||!confirm(ui('이 작업 기록을 삭제할까요?','Delete this task from the history?')+'\n'+record.title))return
@@ -131,12 +142,13 @@ async function listTasks(){
  el('taskNum').textContent=all.length+ui('개','')
  el('taskNew').hidden=!session
  el('taskItems').replaceChildren(...all.map(record=>{
-  const row=make('div','','task'),open=make('button'),drop=make('button','×','drop')
+  const row=make('div','','task'),open=make('button'),edit=make('button','✎','drop'),drop=make('button','×','drop')
   open.setAttribute('aria-current',String(record.id===taskId))
-  open.append(make('span',record.title),make('small',record.root.split(/[\\/]/).filter(Boolean).at(-1)+' · '+new Date(record.time).toLocaleDateString(english?'en-US':'ko-KR')))
+  open.append(make('span',record.name||record.title),make('small',record.root.split(/[\\/]/).filter(Boolean).at(-1)+' · '+new Date(record.time).toLocaleDateString(english?'en-US':'ko-KR')))
   open.onclick=()=>showTask(record);drop.onclick=()=>removeTask(record)
   drop.setAttribute('aria-label',ui('작업 기록 삭제','Delete task'))
-  row.append(open,drop);return row
+  edit.onclick=()=>renameTask(record);edit.setAttribute('aria-label',ui('이름 변경','Rename'))
+  row.append(open,edit,drop);return row
  }))
  if(!all.length)el('taskItems').append(make('p',saving?ui('아직 작업 기록이 없습니다. 작업을 시키면 여기에 남습니다.','No tasks yet. They are listed here once you start one.'):ui('자동 저장이 꺼져 있어 기록을 남기지 않습니다.','Autosave is off, so tasks are not kept.')))
 }
@@ -371,20 +383,85 @@ async function scan(){
  const s=await request('scan');names=s.names
  el('overview').textContent=names.length+ui('개 파일',' files')+(s.skipped?' · skipped '+s.skipped:'')+(s.truncated?' · max 5000':'')
 }
-const lastFolder=()=>{try{return JSON.parse(localStorage.getItem('qook-resume'))}catch{return null}}
-function offerResume(){
- const last=lastFolder(),b=el('resumeProject')
- b.hidden=!last
- if(last)b.textContent=ui('마지막 폴더 다시 연결 · ','Reopen last folder · ')+last.root
+// Every folder connected here or remembered from before has a tab. The one on
+// screen keeps its own log, notes and unsent text while another is shown.
+let folders=[],current=null
+const folderName=root=>root.split(/[\\/]/).filter(Boolean).at(-1)||root
+function rememberedFolders(){
+ try{
+  const list=JSON.parse(localStorage.getItem('qook-folders'))
+  if(list)return list
+  const one=JSON.parse(localStorage.getItem('qook-resume'))
+  return one?[one]:[]
+ }catch{return []}
 }
-async function open(Action,Code){
- session=await request(Action,{Code})
- if(session.resume)try{localStorage.setItem('qook-resume',JSON.stringify({key:session.resume,root:session.root}))}catch{}
+function saveFolders(){
+ try{
+  localStorage.setItem('qook-folders',JSON.stringify(folders.filter(f=>f.key).slice(-8).map(({root,key})=>({root,key}))))
+  localStorage.removeItem('qook-resume')
+ }catch{}
+}
+function renderFolders(){
+ const bar=el('folders'),names=folders.map(f=>folderName(f.root))
+ bar.hidden=!folders.length
+ if(!folders.length)return bar.replaceChildren()
+ const tabs=folders.map((f,i)=>{
+  // Folders sharing a name are told apart by their parent.
+  const twin=names.indexOf(names[i])!==names.lastIndexOf(names[i])
+  const b=make('button',twin?f.root.split(/[\\/]/).filter(Boolean).slice(-2).join('/'):names[i])
+  b.title=f.root+(f.session?'':ui(' · 누르면 다시 연결',' · click to reconnect'))
+  b.setAttribute('aria-pressed',String(f===current))
+  if(!f.session)b.className='away'
+  b.onclick=()=>switchFolder(f)
+  return b
+ })
+ if(session){const more=make('button',ui('＋ 폴더 추가','＋ Add folder'),'add');more.onclick=()=>busy(()=>connect(true));tabs.push(more)}
+ else tabs.unshift(make('small',ui('이전 폴더 다시 연결','Reconnect')))
+ bar.replaceChildren(...tabs)
+}
+function stash(){
+ if(current)current.state={history,notes,entries,taskId,goal:el('goal').value}
+}
+async function show(folder){
+ current=folder;session=folder.session
  el('rootPath').textContent=el('rootPath').title=session.root
  reset();el('connectPane').hidden=true;el('connected').hidden=false
+ renderFolders()
  await scan()
+ const kept=folder.state
+ if(kept){
+  ({history,notes,taskId}=kept);el('goal').value=kept.goal
+  for(const e of kept.entries){entries.push(e);nodes.set(e,mount(view(e)))}
+  scroll();return listTasks()
+ }
+ el('goal').value=''
  const last=(await allTasks().catch(()=>[])).find(t=>t.root===session.root)
  if(last)loadTask(last);else listTasks()
+}
+async function open(Action,Code){
+ const made=await request(Action,{Code})
+ stash()
+ let folder=folders.find(f=>f.root===made.root)
+ if(!folder)folders.push(folder={root:made.root})
+ folder.session=made
+ if(made.resume)folder.key=made.resume
+ saveFolders()
+ await show(folder)
+}
+async function reopen(folder){
+ try{await open('resume',folder.key)}
+ catch(e){
+  // The folder moved or its key expired, so the tab would never work again.
+  if(e.message.includes('Choose the project folder')){folders=folders.filter(f=>f!==folder);saveFolders();renderFolders()}
+  throw e
+ }
+}
+function switchFolder(folder){
+ if(folder===current)return
+ busy(async()=>{
+  if(!folder.session)return reopen(folder)
+  stash();await show(folder)
+ })
 }
 async function connect(picker){
  const Code=picker?crypto.randomUUID().slice(0,8):prompt(ui('앱 터미널에 표시된 연결 코드','Pairing code printed by QOOK'))
@@ -394,15 +471,18 @@ async function connect(picker){
 }
 el('openProject').onclick=()=>busy(()=>connect(true))
 el('pairProject').onclick=()=>busy(()=>connect(false))
-el('resumeProject').onclick=()=>busy(()=>open('resume',lastFolder().key))
 el('disconnect').onclick=()=>busy(async()=>{
  await request('close')
- try{localStorage.removeItem('qook-resume')}catch{}
- session=null;names=[];reset();offerResume();listTasks()
+ folders=folders.filter(f=>f!==current);current=null;session=null;names=[]
+ saveFolders()
+ const next=folders.find(f=>f.session)
+ if(next)return show(next)
+ reset();renderFolders();listTasks()
  el('rootPath').textContent=el('overview').textContent=el('goal').value=''
  el('connectPane').hidden=false;el('connected').hidden=true
 })
-offerResume()
+folders=rememberedFolders()
+renderFolders()
 adoptOldLogs().catch(()=>{}).then(listTasks)
 window.addEventListener('beforeunload',e=>{if(controller){e.preventDefault();e.returnValue=''}})
 })()

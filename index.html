@@ -223,7 +223,7 @@ body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 main{width:100%;max-width:1200px;min-height:0;flex:1;margin:0 auto;padding:0 16px;display:grid;grid-template-columns:256px minmax(0,1fr);gap:0 40px;grid-template-rows:1fr auto auto auto}
 .history{grid-area:1/1/5/2;min-height:0;overflow:auto;padding:16px 0 24px;font-size:14px}
 .histhead{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:12px}.histhead strong{font-weight:600}.history p{font-size:14px}.history label{display:flex;align-items:center;gap:6px}.history input[type=checkbox]{accent-color:var(--accent);margin:0}
-#search{width:100%;border:0;border-radius:0;border-bottom:1px solid var(--control);padding:6px 0}#items button{display:block;position:relative;text-align:left;padding:9px 8px 9px 12px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0}#items span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#items button[aria-current=true]:before{content:'';position:absolute;left:0;top:17px;background:var(--accent);width:6px;height:6px;border-radius:100%}#items small{font-size:12px}
+#search{width:100%;border:0;border-radius:0;border-bottom:1px solid var(--control);padding:6px 0}#items button{display:block;position:relative;text-align:left;padding:9px 8px 9px 12px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0}#items span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#items button[aria-current=true]:before{content:'';position:absolute;left:0;top:17px;background:var(--accent);width:6px;height:6px;border-radius:100%}#items small{font-size:12px}#items .chatRow{display:flex}#items .chatRow>button:first-child{flex:1;min-width:0}#items .chatRow>.rename{width:auto;flex:none;padding:4px 8px;opacity:.6}#rename{display:none;font-size:13px;min-height:28px;padding:2px 11px}@media(max-width:1023px){#rename{display:block;min-height:36px}}
 #clear,#forget,.read{font-size:13px;min-height:28px;padding:2px 11px}.prefs{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px}#threads{display:none}
 .stats{margin-top:28px;padding-top:16px;border-top:1px solid var(--line);display:grid;gap:9px}.stats small{font-size:12px;font-variant-numeric:tabular-nums}.stats #state{font-size:13px;color:var(--ink)}
 section,#notice,form,.foot{width:100%;max-width:760px;margin:0 auto;min-width:0;grid-column:2}
@@ -406,7 +406,10 @@ section :is(input,textarea):focus-visible{outline-offset:-2px}
 ul.md,ol.md{margin:6px 0;padding-left:24px;white-space:normal}
 table.md{border-collapse:collapse;margin:8px 0;white-space:normal;font-size:14px;display:block;overflow-x:auto}
 table.md th,table.md td{border:1px solid var(--line);padding:5px 10px;text-align:left}
-#resumeProject{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:16px}
+#folders{flex-wrap:wrap;gap:6px;margin:8px 0 0}#folders[hidden]{display:none}#folders[inert]{opacity:.5}
+#folders button{max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:3px 12px;border-radius:999px;font-size:13px}
+#folders button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+#folders button.away,#folders button.add{border-style:dashed}
 /* Keep the work area tall once a folder is open. */
 #agent:has(#connected:not([hidden])){padding-top:16px}
 #agent:has(#connected:not([hidden])) h2{font-size:20px}
@@ -416,7 +419,7 @@ table.md th,table.md td{border:1px solid var(--line);padding:5px 10px;text-align
 #connected>.row:first-child>*:not(#rootPath){flex:none}
 /* The sidebar lists tasks while the Code Agent is open, chats otherwise. */
 #taskBox{display:none}
-main:has(#agent:not([hidden])) .history>:is(.histhead,#search,#items,#threads),main:has(#agent:not([hidden])) #forget{display:none}
+main:has(#agent:not([hidden])) .history>:is(.histhead,#search,#items,#threads),main:has(#agent:not([hidden])) :is(#forget,#rename){display:none}
 main:has(#agent:not([hidden])) #taskBox{display:block;width:100%}
 #taskBox .histhead{display:flex}
 #taskNew{font-size:13px;padding:2px 11px}
@@ -446,8 +449,8 @@ main:has(#agent:not([hidden])) #taskBox{display:block;width:100%}
 #reading{left:0;top:0;width:100%;height:2px;background:var(--accent);transform-origin:left;scale:0 1}
 @media(min-width:1500px) and (min-height:600px){#ruler,#rail{display:block}}
 .go,#send,#projectSend{transition:translate .18s ease-out,background-color .15s,color .15s,border-color .15s}
-.go:not(#resumeProject,#send,#projectSend):after{content:"→";display:inline-grid;place-items:center;width:20px;height:20px;margin:-3px -7px -3px 10px;vertical-align:middle;border-radius:50%;background:var(--accent);color:#fff;font:13px/1 Arial,sans-serif;transition:rotate .2s,background-color .15s,color .15s}
-.go:not(#resumeProject,#send,#projectSend):hover:not(:disabled):after{rotate:-45deg;background:var(--paper);color:var(--accent)}
+.go:not(#send,#projectSend):after{content:"→";display:inline-grid;place-items:center;width:20px;height:20px;margin:-3px -7px -3px 10px;vertical-align:middle;border-radius:50%;background:var(--accent);color:#fff;font:13px/1 Arial,sans-serif;transition:rotate .2s,background-color .15s,color .15s}
+.go:not(#send,#projectSend):hover:not(:disabled):after{rotate:-45deg;background:var(--paper);color:var(--accent)}
 @keyframes arrive{from{opacity:0;translate:0 14px}}
 @keyframes pop{from{scale:0}}
 section:not([hidden]) :is(h1,h2),section:not([hidden]) .intro>*{animation:arrive .45s cubic-bezier(.2,.7,.2,1) both}
@@ -465,7 +468,7 @@ section:not([hidden]) :is(h1,h2) i{display:inline-block;animation:pop .35s .35s 
 <main><aside class="history"><div class="histhead"><strong>지난 대화 <small id="num"></small></strong><button id="clear">＋ 새 대화</button></div>
 <select id="threads" aria-label="대화 기록"></select><input type="search" id="search" placeholder="지난 대화 검색" hidden><div id="items"></div>
 <div id="taskBox"><div class="histhead"><strong>작업 기록 <small id="taskNum"></small></strong><button id="taskNew" hidden>＋ 새 작업</button></div><div id="taskItems"></div></div>
-<div class="prefs"><label><input id="remember" type="checkbox" checked> 자동 저장</label><button id="forget">삭제</button></div>
+<div class="prefs"><label><input id="remember" type="checkbox" checked> 자동 저장</label><button id="rename">이름 변경</button><button id="forget">삭제</button></div>
 <div class="stats"><small id="state">연결 중</small><small id="total">대화 누적 0 토큰</small><div id="mini"><span id="utilMini" style="--tone:#3772d6"><i></i>GPU <b>—</b></span><span id="videoMini" style="--tone:#9671d9"><i></i>VRAM <b>—</b></span><span id="ramMini" style="--tone:#219483"><i></i>RAM <b>—</b></span></div><small hidden id="gpu">GPU 측정 중</small></div></aside>
 <section id="chat"><div class="intro" id="intro"><div class="eyebrow">현재 모델 <span id="engine"></span></div>
 <h1 id="modelName">연결 중</h1><p id="modelInfo"></p>
@@ -481,9 +484,9 @@ section:not([hidden]) :is(h1,h2) i{display:inline-block;animation:pop .35s .35s 
 <section hidden id="agent">
 <div class="row"><h2>Code Agent</h2><button id="projectPick">모델 선택</button><button id="mode" aria-pressed="false">단일 파일 편집</button></div>
 <div id="project">
+<div class="row" id="folders" role="group" aria-label="연결한 폴더" hidden></div>
 <div id="connectPane">
 <p id="connectStatus" role="status"></p>
-<button class="go" id="resumeProject" hidden></button>
 <h3>프로젝트 연결</h3>
 <p>앱이 실행되는 PC에서 신뢰하는 프로젝트만 선택하세요. 폴더 선택창의 ID와 화면의 ID가 같은지 확인하세요.</p>
 <div class="row"><button class="go" id="openProject">Windows 폴더 선택</button><button id="pairProject">서버 코드 연결</button></div>
