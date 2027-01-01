@@ -45,3 +45,16 @@ func projectShell(ctx context.Context, line string) *exec.Cmd {
 	}
 	return c
 }
+
+// prepareConsole turns on colour codes. It reports false when output is redirected.
+func prepareConsole() bool {
+	kernel := syscall.NewLazyDLL("kernel32.dll")
+	handle, err := syscall.GetStdHandle(syscall.STD_OUTPUT_HANDLE)
+	var mode uint32
+	if err != nil || syscall.GetConsoleMode(handle, &mode) != nil {
+		return false
+	}
+	const virtualTerminal = 0x0004
+	ok, _, _ := kernel.NewProc("SetConsoleMode").Call(uintptr(handle), uintptr(mode|virtualTerminal))
+	return ok != 0
+}

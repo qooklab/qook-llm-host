@@ -73,8 +73,16 @@ func random() string {
 	}
 	return hex.EncodeToString(b)
 }
+
+// echo shows log lines in the console window once it is set up.
+var echo func(string)
+
 func event(s string) {
-	logs = append(logs, time.Now().Format("15:04:05")+"  "+s)
+	line := time.Now().Format("15:04:05") + "  " + s
+	logs = append(logs, line)
+	if echo != nil {
+		echo(line)
+	}
 	if len(logs) > 200 {
 		logs = logs[1:]
 	}
@@ -474,8 +482,9 @@ func main() {
 		}
 		return
 	}
+	showConsole(filepath.Dir(exe))
 	if project.root != nil {
-		fmt.Println("Project:", project.location, "\nCode Agent pairing code:", project.pair)
+		fmt.Println("   Project:", project.location, "\n   Code Agent pairing code:", project.pair)
 	}
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	lock.Lock()

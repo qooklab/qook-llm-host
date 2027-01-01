@@ -24,6 +24,7 @@ const (
 	tpmReturnCmd  = 0x0100
 	tpmRight      = 0x0002
 	idiApp        = 32512
+	ownIcon       = 1 // The group icon in rsrc_windows_amd64.syso.
 	trayOpen      = 1
 	trayQuit      = 2
 	trayClassName = "QookTray"
@@ -116,7 +117,7 @@ func startTray(open, stop func()) (func(), bool) {
 		}
 		icon = notifyIcon{Wnd: wnd, ID: 1, Flags: nifMessage | nifIcon | nifTip, CallbackMessage: wmTray}
 		icon.Size = uint32(unsafe.Sizeof(icon))
-		icon.Icon, _, _ = user32.NewProc("LoadIconW").Call(0, idiApp)
+		icon.Icon = trayImage()
 		copy(icon.Tip[:], syscall.StringToUTF16("QOOK · 실행 중"))
 		if ok, _, _ := sendNotify.Call(nimAdd, uintptr(unsafe.Pointer(&icon))); ok == 0 {
 			ready <- 0
@@ -140,6 +141,19 @@ func startTray(open, stop func()) (func(), bool) {
 		postMsg.Call(wnd, wmClose, 0, 0)
 		<-finished
 	}, true
+}
+
+// trayImage loads the program's own mark at the small icon size.
+func trayImage() uintptr {
+	instance, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
+	metric := user32.NewProc("GetSystemMetrics")
+	width, _, _ := metric.Call(49)
+	height, _, _ := metric.Call(50)
+	image, _, _ := user32.NewProc("LoadImageW").Call(instance, ownIcon, 1, width, height, 0)
+	if image == 0 {
+		image, _, _ = user32.NewProc("LoadIconW").Call(0, idiApp)
+	}
+	return image
 }
 
 func trayMenu(wnd uintptr) uintptr {

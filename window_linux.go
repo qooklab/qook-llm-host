@@ -40,3 +40,9 @@ func projectShell(ctx context.Context, line string) *exec.Cmd {
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }
 	return c
 }
+
+// prepareConsole reports whether output goes to a terminal that takes colour codes.
+func prepareConsole() bool {
+	info, err := os.Stdout.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}

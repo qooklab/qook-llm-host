@@ -32,7 +32,6 @@ func showApp() {
 	}
 }
 func openApp() {
-	fmt.Println("http://" + addr)
 	if runtime.GOOS == "windows" && len(os.Args) == 1 {
 		if err := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", "http://"+addr).Run(); err != nil {
 			startupError("브라우저에서 http://" + addr + " 을 열어주세요.")
