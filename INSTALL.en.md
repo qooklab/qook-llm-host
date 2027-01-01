@@ -4,9 +4,9 @@
 
 Use a personal Windows 10/11 x64 PC or a dedicated Ubuntu x86-64 machine. Choose one path below. Stop QOOK before installing or updating. Use a writable folder and run the application as a regular user.
 
-## 1. Install from qook-install.zip
+## 1. Install from a bundle
 
-The ZIP contains the Windows and Linux executables, setup scripts, model list and guides. The first setup downloads the inference engine and model. No Go, Python, Node.js or Git installation is required. If you cloned the source repository, use section 4 instead. The ZIP and binaries are not stored in Git.
+Use qook-<version>-windows-x64.zip or qook-<version>-linux-x64.zip. Each contains the program, setup and update scripts, model list and guides. The first setup downloads the inference engine and model. No Go, Python, Node.js or Git installation is required. If you cloned the source repository, use section 4 instead. The ZIP and binaries are not stored in Git.
 
 ### Windows · PowerShell
 
@@ -32,7 +32,7 @@ Upload the archive to your server and open its directory. If you already extract
 ~~~bash
 sudo apt update
 sudo apt install -y unzip curl ca-certificates tar gzip libgomp1
-unzip qook-install.zip -d qook-local
+unzip qook-*-linux-x64.zip -d qook-local
 cd qook-local
 PREBUILT=1 bash setup-linux.sh
 ./qook-llm-host --no-browser
@@ -143,3 +143,19 @@ For a server or command-line session, stop the running app first. Run one of the
 Choose Code Agent and Pair with server. Enter the one-time code from the QOOK terminal. Keep it private. One project and one tab can connect at a time. Restart the CLI host for a new code after a disconnect or reload.
 
 Select files to read or enter a task and choose Analyze & suggest files. Check the suggested relative paths, one per line. Review drafts against originals and save before running tests. Save your changes and choose Exit in the top right to stop the engine and server. Closing the browser tab leaves the host running.
+
+## Install and update from a bundle
+
+Build the bundles with `go run package.go`. No version is published as a GitHub Release yet.
+
+New install: unzip into an empty folder and run:
+
+- Windows: `powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1 -Prebuilt`
+- Linux: `PREBUILT=1 bash setup-linux.sh`
+
+Update: quit QOOK, keep the new zip and `SHA256SUMS` in one folder, and run from the install folder:
+
+- Windows: `powershell -ExecutionPolicy Bypass -File .\update-windows.ps1 -Zip <zip path>`
+- Linux: `bash update-linux.sh <zip path>` (needs unzip)
+
+Nothing changes if the hash differs or the new program does not start. Previous files stay in `.update/previous`; `models`, `runtime` and `config` are not touched.

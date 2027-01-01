@@ -51,6 +51,9 @@ var benchScript string
 //go:embed perf.js
 var perfScript string
 
+//go:embed settings.js
+var settingsScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -336,6 +339,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		projects.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.Path == "/api/update" {
+		updateAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/perf" {
 		perfAPI(w, r)
 		return
@@ -388,7 +395,7 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/state" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
+		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "version": version, "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
 		return
 	}
 	if r.Method != "POST" {
@@ -547,6 +554,10 @@ func startConfig(saved []byte, installed []string) (Config, bool) {
 	return next, false
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(version)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--export-old" {
 		serveExport()
 		return
@@ -559,7 +570,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+perfScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+perfScript+"\n"+settingsScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {

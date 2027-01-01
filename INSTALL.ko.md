@@ -4,7 +4,7 @@
 
 Git 저장소에는 실행 파일과 ZIP이 포함되지 않습니다. 소스를 복제했다면 3절의 소스 설치 방법을 이용하세요.
 
-개인 PC 또는 전용 Ubuntu x86-64 서버에서 사용합니다. 이 안내서와 함께 제공되는 qook-install.zip에는 Windows와 Linux 실행 파일, 설치 스크립트, 모델 목록이 들어 있습니다. 모델과 추론 엔진은 최초 설치 시 내려받습니다. ZIP만 복사하면 오프라인 설치는 되지 않습니다.
+개인 PC 또는 전용 Ubuntu x86-64 서버에서 사용합니다. 설치 묶음은 운영체제별 qook-<버전>-windows-x64.zip과 qook-<버전>-linux-x64.zip이며 실행 파일, 설치·업데이트 스크립트, 모델 목록이 들어 있습니다. 모델과 추론 엔진은 최초 설치 시 내려받습니다. ZIP만 복사하면 오프라인 설치는 되지 않습니다.
 
 ## 1. 압축 파일로 처음 설치하기
 
@@ -32,7 +32,7 @@ curl.exe와 tar.exe가 있는 환경에서 아래 두 줄을 실행하세요. �
 ~~~bash
 sudo apt update
 sudo apt install -y unzip curl ca-certificates tar gzip libgomp1
-unzip qook-install.zip -d qook-local
+unzip qook-*-linux-x64.zip -d qook-local
 cd qook-local
 PREBUILT=1 bash setup-linux.sh
 ./qook-llm-host --no-browser
@@ -148,3 +148,19 @@ Windows에서는 채팅 옆 Code Agent → Windows 폴더 선택을 누르세요
 브라우저에서 Code Agent → 서버 코드 연결을 누르고 실행 터미널에 표시된 일회용 코드를 입력하세요. 코드를 공유하지 마세요. 한 번에 프로젝트 한 곳과 탭 하나만 연결됩니다. 새로고침하거나 연결을 해제하면 CLI 방식은 앱을 다시 시작해 새 코드를 발급하세요.
 
 프로젝트 파일을 선택해 읽거나 작업 요청과 함께 AI 구조 분석을 실행하세요. 추천 경로를 확인하고 상대 경로를 한 줄에 하나씩 입력하세요. 원본과 수정안을 비교해 저장한 뒤 터미널에서 명령을 실행하세요. 변경 사항을 먼저 저장하고 오른쪽 위 종료를 누르면 추론 엔진과 서버가 종료됩니다. 브라우저 탭을 닫아도 서버는 계속 실행됩니다.
+
+## 설치 묶음으로 설치하고 업데이트하기
+
+묶음은 `go run package.go`로 만듭니다. 아직 GitHub Release로 공개한 버전은 없습니다.
+
+새로 설치: zip을 빈 폴더에 풀고 실행합니다.
+
+- Windows: `powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1 -Prebuilt`
+- Linux: `PREBUILT=1 bash setup-linux.sh`
+
+업데이트: QOOK을 종료하고, 새 zip과 `SHA256SUMS`를 같은 폴더에 둔 뒤 설치 폴더에서 실행합니다.
+
+- Windows: `powershell -ExecutionPolicy Bypass -File .\update-windows.ps1 -Zip <zip 경로>`
+- Linux: `bash update-linux.sh <zip 경로>` (unzip 필요)
+
+해시가 다르거나 새 프로그램이 실행되지 않으면 아무것도 바꾸지 않습니다. 이전 파일은 `.update/previous`에 남고, `models`, `runtime`, `config`는 건드리지 않습니다.

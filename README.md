@@ -186,7 +186,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17831:127.0.0.1:17831 user@serve
 
 [Qwen2.5-Coder 7B](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/13fb94bfda8c8cf22497dc57b78f391a9acb426a/qwen2.5-coder-7b-instruct-q4_k_m.gguf) · SHA256 509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c
 
-두 설치 스크립트에 리비전과 SHA256을 고정했습니다. 재배포 전 각 파일의 라이선스를 확인하세요. Git에는 실행 파일, 모델, 사용자 설정과 다운로드 캐시가 포함되지 않습니다. index.html과 chat.js, language.js, agent.js, project.js, hub.js, bench.js, perf.js는 Go 실행 파일에 내장되므로 변경 후 재빌드합니다.
+두 설치 스크립트에 리비전과 SHA256을 고정했습니다. 재배포 전 각 파일의 라이선스를 확인하세요. Git에는 실행 파일, 모델, 사용자 설정과 다운로드 캐시가 포함되지 않습니다. index.html과 chat.js, language.js, agent.js, project.js, hub.js, bench.js, perf.js, settings.js는 Go 실행 파일에 내장되므로 변경 후 재빌드합니다.
 
 ## v0.5.1 모델 라이브러리와 브라우저 검증
 
@@ -254,6 +254,14 @@ node web-test.cjs
 - 답변에 파일 이름과 쪽·행·문단을 표시하며, **출처**를 열면 근거 문장을 볼 수 있습니다.
 - 색인은 이 브라우저에만 저장합니다. 단어가 겹치는 조각을 찾는 방식이라 같은 뜻의 다른 표현은 놓칠 수 있습니다.
 - 스캔한 PDF, 암호가 걸린 PDF, 일부 글꼴의 PDF는 읽지 못합니다. PDF는 20MB까지입니다.
+
+## 설치 묶음과 업데이트
+
+    go run package.go
+
+`dist/`에 Windows와 Linux 묶음(zip)과 `SHA256SUMS`가 생깁니다. 모델, 엔진, 개인 설정은 담지 않습니다. 설치와 업데이트 방법은 INSTALL 문서를 보세요.
+
+**설정 → 음성·백업**에서 설정 백업·복원과 업데이트 확인을 합니다. 백업에는 API 키, 검색 키, 네트워크 접속, MCP 설정이 들어가지 않습니다.
 
 ## 문맥 사용량
 
