@@ -327,6 +327,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		speech(w, r)
 		return
 	}
+	if r.URL.Path == "/api/pdf" {
+		pdfAPI(w, r)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	if r.URL.Path == "/api/project" {
 		projects.ServeHTTP(w, r)

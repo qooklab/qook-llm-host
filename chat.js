@@ -198,6 +198,7 @@ function markdown(parent,text){
 function renderAnswer(parent,t){
  parent.replaceChildren()
  if(t.think)parent.append(fold(say('추론 과정','Reasoning'),t.think.trim()))
+ if(t.passages)parent.append(fold(say('출처 ','Sources ')+t.passages.length,t.passages.map(p=>'['+p.at+']\n'+p.text.trim()).join('\n\n')))
  if(t.used)parent.append(fold(say('사용한 도구 ','Tools used ')+t.used.length,t.used.join('\n\n')))
  markdown(parent,t.answer)
  parent.append(metaLine(t.info))
@@ -261,7 +262,7 @@ form.onsubmit=async e=>{
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
    history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
   const context=usage?contextParts(messages,res,sources):undefined
-  const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,images:attached.length?attached:undefined}
+  const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,passages:sources.passages,images:attached.length?attached:undefined}
   cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false
