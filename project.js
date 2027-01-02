@@ -119,7 +119,8 @@ function keep(){
  if(!session||!saving||!entries.length)return
  let from=Math.max(0,history.length-40);from+=from%2
  const record={id:taskId,root:session.root,time:Date.now(),title:taskTitle(entries),history:history.slice(from),notes:[...notes],entries:entries.slice(-60)}
- taskStore('readwrite',s=>{const old=s.get(record.id);old.onsuccess=()=>s.put({...record,name:old.result?.name});return old}).then(listTasks).catch(()=>status(ui('작업 기록을 저장하지 못했습니다.','Could not save the task history.')))
+ // A listener, not onsuccess: taskStore sets that one and would replace ours.
+ taskStore('readwrite',s=>{const old=s.get(record.id);old.addEventListener('success',()=>s.put({...record,name:old.result?.name}));return old}).then(listTasks).catch(()=>status(ui('작업 기록을 저장하지 못했습니다.','Could not save the task history.')))
 }
 const past=e=>e.state==='pending'?{...e,state:'skipped'}:e
 function loadTask(record){

@@ -50,7 +50,7 @@ function mockEngine(){
 
 const snapshot=p=>p.evaluate(()=>({thread,turns:turns.length,draft:$('q').value,images:images.length}))
 
-async function run(origin){
+async function run(origin,pairing){
  const browser=await playwright.chromium.launch({channel:'chrome',headless:true})
  const failures=[]
  let passed=0
@@ -186,6 +186,20 @@ async function run(origin){
   assert.equal(await p.evaluate(()=>mock.chats[2].length),3)
  })
 
+ // Code Agent tasks are kept in the browser and survive a reload.
+ await test('an agent task is listed and still there after a reload',async p=>{
+  p.removeAllListeners('dialog');p.on('dialog',d=>d.accept(pairing))
+  const agentTab=()=>p.getByRole('button',{name:'Code Agent',exact:true}).click()
+  await agentTab();await p.locator('#pairProject').click();await p.locator('#connected').waitFor({state:'visible'})
+  await p.fill('#goal','구조를 알려 줘');await p.press('#goal','Enter')
+  await p.locator('#agentLog').getByText('답변 끝').waitFor()
+  await p.locator('#taskItems .task').getByText('구조를 알려 줘').waitFor()
+  await p.reload();await p.waitForFunction(()=>data?.state==='준비');await agentTab()
+  await p.locator('#taskItems .task').getByText('구조를 알려 줘').click()
+  // With the folder still connected it opens in the log, otherwise in a dialog.
+  await p.locator('#agentLog, #pastLog').getByText('답변 끝').first().waitFor()
+ })
+
  await browser.close()
  assert.deepEqual(errors,[])
  for(const f of failures)console.log('FAIL '+f)
@@ -198,13 +212,18 @@ async function run(origin){
  const port=await freePort(),address='127.0.0.1:'+port
  const binary=path.join(dir,'qook-screen'+(process.platform==='win32'?'.exe':''))
  execFileSync(process.env.GO||'go',['build','-ldflags','-X main.addr='+address,'-o',binary,'.'],{cwd:__dirname,stdio:'inherit'})
- const server=spawn(binary,['--no-browser'],{cwd:dir,stdio:'ignore'})
+ // With arguments the server opens no browser of its own. The project is an
+ // empty folder that only the agent test connects to.
+ const project=path.join(dir,'project');fs.mkdirSync(project)
+ fs.writeFileSync(path.join(project,'a.txt'),'hello\n')
+ const server=spawn(binary,['--project',project],{cwd:dir,stdio:['ignore','pipe','ignore']})
+ let output='';server.stdout.on('data',d=>output+=d)
  const stopped=new Promise(ok=>server.on('exit',ok))
  try{
   for(let i=0;;i++){
    try{await fetch('http://'+address);break}catch(e){if(i>100)throw e;await new Promise(ok=>setTimeout(ok,100))}
   }
-  await run('http://'+address)
+  await run('http://'+address,output.match(/pairing code:\s*(\S+)/)?.[1]||'')
  }finally{
   server.kill();await stopped
   fs.rmSync(dir,{recursive:true,force:true})
