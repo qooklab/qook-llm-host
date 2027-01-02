@@ -79,3 +79,10 @@ func TestProject(t *testing.T) {
 		t.Fatal(cmd, e)
 	}
 }
+
+func TestCommandChangesAreListed(t *testing.T) {
+	got := changedFiles(map[string]string{"a.go": "1 1", "b.go": "1 1", "c.go": "1 1"}, map[string]string{"a.go": "1 1", "b.go": "2 5", "d.go": "1 1"})
+	if strings.Join(got, ",") != "b.go,c.go,d.go" {
+		t.Fatal(got)
+	}
+}

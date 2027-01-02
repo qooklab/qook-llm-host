@@ -38,7 +38,7 @@ function mockEngine(){
   }
   if(at.startsWith('/api/chat')){
    mock.chats.push(JSON.parse(options.body))
-   const kind=mock.reply,parts=[...replies[kind]],encoder=new TextEncoder()
+   const kind=mock.reply,parts=mock.script?.length?[chunk(mock.script.shift(),'stop')+'\n\ndata: [DONE]\n\n']:[...replies[kind]],encoder=new TextEncoder()
    return new Response(new ReadableStream({
     start(c){options.signal?.addEventListener('abort',()=>c.error(new DOMException('','AbortError')))},
     pull(c){if(parts.length)c.enqueue(encoder.encode(parts.shift()));else if(kind!=='hang')c.close();else return new Promise(()=>{})}
@@ -289,6 +289,26 @@ async function run(origin,pairing){
   await p.fill('#goal','구조를 알려 줘');await p.press('#goal','Enter')
   await p.locator('#agentLog').getByText('답변 끝').waitFor()
   await p.locator('#taskItems .task').getByText('구조를 알려 줘').waitFor()
+  // The result of a task: what changed, by whom, and how the check went.
+  await p.click('#newTask')
+  await p.evaluate(()=>mock.script=['@write a.txt\n```\nchanged by agent\n```','@run echo x > made.txt','작업 끝'])
+  await p.fill('#testLine','exit 1');await p.locator('#autoTest').check()
+  await p.fill('#retries','1')
+  await p.fill('#goal','a.txt를 고쳐 줘');await p.press('#goal','Enter')
+  const click=name=>p.locator('#agentLog button',{hasText:name}).last().click()
+  await click('적용');await click('실행');await click('이 작업에서 자동 실행 허용')
+  const card=p.locator('#agentLog .summary');await card.waitFor({timeout:20000})
+  assert.match(await card.innerText(),/검증 실패 · exit 1/)
+  assert.match(await card.innerText(),/고친 파일 1개 · a\.txt/)
+  assert.match(await card.innerText(),/되돌릴 수 없음\) · made\.txt/)
+  await card.getByRole('button',{name:'변경 검토'}).click()
+  await p.locator('#reviewDiff .plus').first().waitFor()
+  assert.match(await p.locator('#reviewFiles').innerText(),/a\.txt[\s\S]*복원 가능[\s\S]*made\.txt[\s\S]*명령이 바꿈/)
+  await p.locator('#reviewSide').getByRole('button',{name:'작업 전체 복원'}).click()
+  await p.locator('#reviewFiles').getByText('이전 상태').waitFor()
+  await p.setViewportSize({width:390,height:760})
+  assert.ok(await p.evaluate(()=>$('reviewDialog').scrollWidth<=$('reviewDialog').clientWidth+1),'the review is wider than a phone')
+  await p.click('#reviewClose');await p.setViewportSize({width:1100,height:800})
   await p.reload();await p.waitForFunction(()=>data?.state==='준비');await agentTab()
   await p.locator('#taskItems .task').getByText('구조를 알려 줘').click()
   // With the folder still connected it opens in the log, otherwise in a dialog.

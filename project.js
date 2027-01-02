@@ -12,6 +12,15 @@ let session,controller,names=[],history=[],notes=[],entries=[],taskId=crypto.ran
 let guide='',trail=[],applyAll=false
 // From the project index: what the project is, and code that fits the request.
 let overview='',snippets=[],info=null
+const review=taskReview({make,ui,request,
+ restore:(point,paths)=>restore(point,paths),
+ // The Git window opens with the files of this task chosen, nothing is committed yet.
+ commit:paths=>busy(async()=>{
+  await gitLoad()
+  if(!git.repo)return status(ui('Git 저장소가 아닙니다.','Not a Git repository.'))
+  gitChosen=new Set(git.files.filter(f=>paths.includes(f.path)&&!f.sensitive).map(f=>f.path))
+  await gitLoad();el('gitText').textContent='';gitSay('');el('gitDialog').showModal()
+ })})
 
 el('mode').onclick=()=>{
  const single=el('singleFile').hidden
@@ -82,6 +91,7 @@ function view(e,readonly){
  }
  if(e.kind==='step'){const d=make('details','','step');d.append(make('summary',e.title),make('pre',e.detail));return d}
  if(e.kind==='change')return diffView(e,readonly)
+ if(e.kind==='summary')return review.card(e,readonly,e.task)
  if(e.kind==='plan'){
   const card=make('div','','card'),body=make('div')
   markdown(body,e.text);card.append(make('strong',ui('계획','Plan')),body)
@@ -415,7 +425,7 @@ async function running(line){
 }
 async function command(entry){
  const r=await running(entry.line)
- entry.state='done';entry.output=r.output;entry.exit=r.exit
+ entry.state='done';entry.output=r.output;entry.exit=r.exit;entry.changed=r.changed||[]
  entry.tail='exit '+r.exit+(r.timeout?' · timeout':'')+(r.truncated?' · truncated':'')
  update(entry)
  cue(r.exit===0?'arrive':'error')
@@ -436,12 +446,13 @@ async function plan(task){
 async function agent(task){
  agentBusy=true;el('send').disabled=true
  const first=entries.length
- let started=false
+ let started=false,aborted=false,autoLine='',testLine=''
  try{
   const name=names.find(n=>/^(AGENTS|CLAUDE|QOOK)\.md$/i.test(n))
   guide=name?clip((await readText(name)).Text,Math.floor(inputBudget()*.15)):''
   overview='';snippets=[];info=null;applyAll=false
   await research(task)
+  autoLine=verifyLine();testLine=testCommand()
   const steps=el('planFirst').checked?await plan(task):''
   history.push({role:'user',content:[...notes,task,steps&&'Follow this plan:\n'+steps].filter(Boolean).join('\n\n')});notes=[];started=true
   let previous='',unchecked=false,reminded=false,allowed=false,failures=0,lastFailure=null
@@ -492,10 +503,14 @@ async function agent(task){
    history.push({role:'user',content:'Result of @'+action.tool+' '+action.arg+':\n'+result+(english?'':'\n(설명은 반드시 한국어로)')})
   }
   status(ui('단계 한도에 도달했습니다. "계속"이라고 입력하면 이어갑니다.','Step limit reached. Type "continue" to go on.'))
+ }catch(e){
+  aborted=e.name==='AbortError';throw e
  }finally{
   // Keep user and assistant turns alternating after a stop or an error.
   if(started&&history.at(-1)?.role==='user')history.push({role:'assistant',content:'(stopped before replying)'})
   if(entries.slice(first).filter(e=>e.kind==='change'&&e.state==='saved').length>1)add({kind:'batch'})
+  const result=taskOutcome(entries.slice(first),autoLine,testLine,aborted)
+  if(result)add({kind:'summary',task:taskId,...result})
   keep()
   agentBusy=false;sync()
  }

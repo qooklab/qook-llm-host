@@ -297,10 +297,15 @@ $top.Close()`)
 		if e != nil || err != nil || !os.SameFile(a, b) {
 			return nil, errors.New("Project directory changed")
 		}
+		before := fileStamps(p.root)
 		out := new(limitedOutput)
 		live.set(key, out)
 		defer live.set("", nil)
-		return runProject(ctx, p.location, q.Command, out)
+		result, err := runProject(ctx, p.location, q.Command, out)
+		if m, ok := result.(map[string]any); ok {
+			m["changed"] = changedFiles(before, fileStamps(p.root))
+		}
+		return result, err
 	case "git":
 		return gitStatus(ctx, p.root, p.location)
 	case "gitdiff":
@@ -445,6 +450,39 @@ func scanProject(root *os.Root) (any, error) {
 		return nil
 	})
 	return map[string]any{"names": names, "skipped": skipped, "truncated": truncated}, err
+}
+
+// fileStamps notes size and time of the project's source files, so that what a
+// command changed can be told apart from what the app can restore.
+func fileStamps(root *os.Root) map[string]string {
+	stamps := map[string]string{}
+	v, err := scanProject(root)
+	if err != nil {
+		return stamps
+	}
+	for _, n := range v.(map[string]any)["names"].([]string) {
+		if st, err := root.Stat(n); err == nil {
+			stamps[n] = fmt.Sprint(st.Size(), " ", st.ModTime().UnixNano())
+		}
+	}
+	return stamps
+}
+
+// changedFiles lists files added, removed or rewritten, at most 50.
+func changedFiles(before, after map[string]string) []string {
+	changed := []string{}
+	for n, s := range after {
+		if before[n] != s {
+			changed = append(changed, n)
+		}
+	}
+	for n := range before {
+		if _, ok := after[n]; !ok {
+			changed = append(changed, n)
+		}
+	}
+	slices.Sort(changed)
+	return changed[:min(len(changed), 50)]
 }
 
 // searchProject returns "path:line: text" for up to 60 case-insensitive matches.

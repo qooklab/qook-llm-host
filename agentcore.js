@@ -146,3 +146,27 @@ function earlierAsks(turns,recent,budget){
  }
  return lines.join('\n')
 }
+
+// How a run ended. The check is "passed" or "failed" only when the command that
+// checks really ran after the last change; skipping or stopping is "cancelled".
+function taskOutcome(run,autoLine,testLine,aborted){
+ const files=new Map(),byCommand=new Set()
+ let verify='none',line='',output=''
+ for(const e of run){
+  if(e.kind==='change'&&e.state==='saved'){
+   const first=files.get(e.path)
+   files.set(e.path,{path:e.path,isNew:first?first.isNew:e.isNew,before:first?first.before:e.before,after:e.after})
+   // An earlier result says nothing about this change.
+   verify='none';line='';output=''
+  }
+  if(e.kind!=='command')continue
+  for(const path of e.changed||[])byCommand.add(path)
+  if(e.line!==autoLine&&e.line!==testLine)continue
+  line=e.line
+  if(e.state!=='done'){verify='cancelled';continue}
+  verify=e.exit===0?'passed':'failed';output=String(e.output||'').slice(-3000)
+ }
+ if(aborted&&verify==='none'&&files.size&&autoLine){verify='cancelled';line=autoLine}
+ if(!files.size&&!byCommand.size&&!line)return null
+ return {verify,line,output,files:[...files.values()],byCommand:[...byCommand]}
+}
