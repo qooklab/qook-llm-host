@@ -44,7 +44,7 @@ async function persist(){
  if(!db||!saving||!turns.length)return
  try{
   // A rename is kept: read it in the same transaction that rewrites the record.
-  const s=store('readwrite'),record={id:thread,time:Date.now(),turns},old=s.get(thread)
+  const s=store('readwrite'),record={id:thread,time:Date.now(),turns,docSkip:[...docSkip]},old=s.get(thread)
   await new Promise((ok,no)=>{old.onsuccess=()=>{s.put({...record,name:old.result?.name})};s.transaction.oncomplete=ok;s.transaction.onabort=no})
   localStorage.setItem(scoped('recent'),thread);await listHistory()
  }catch{note('저장 공간 부족 또는 브라우저 제한으로 대화를 저장하지 못했습니다.')}
@@ -66,6 +66,8 @@ const recentTurns=4
 // What the user took out of the next question in the preview.
 const newSkip=()=>({turns:new Set(),passages:new Set(),rules:false,earlier:false,images:false})
 let skip=newSkip()
+// Documents this chat leaves out (docs.js).
+let docSkip=new Set()
 // Set for the one send the user chose to wait in line for.
 let waitNext=false,waitId='',waitBubble=null
 function showWaiting(d){
@@ -150,14 +152,14 @@ function metrics(){
  $('total').textContent='대화 누적 '+sum.toLocaleString()+' 토큰'+(u?' · 직전 입력 '+u.prompt_tokens+' / 출력 '+u.completion_tokens:'')
 }
 function blank(){
- turns=[];thread=crypto.randomUUID();skip=newSkip()
+ turns=[];thread=crypto.randomUUID();skip=newSkip();docSkip=new Set();listDocs()
  $('threads').value='';historyList();$('chat').querySelectorAll('.msg').forEach(x=>x.remove())
  $('intro').hidden=false;$('q').value='';metrics();note('');syncTopic()
  try{localStorage.removeItem(scoped('recent'))}catch{}
 }
 function restore(id){
  const record=records.find(x=>x.id===id);if(!record||active)return
- blank();thread=id;turns=record.turns;$('threads').value=id;historyList();$('intro').hidden=true
+ blank();thread=id;turns=record.turns;docSkip=new Set(record.docSkip);listDocs();$('threads').value=id;historyList();$('intro').hidden=true
  redraw();syncTopic()
  if(saving)localStorage.setItem(scoped('recent'),thread)
  metrics();tabs[0].click();scrollDown()
@@ -279,7 +281,7 @@ const actButton=(text,fn)=>{const b=node('button',text);b.type='button';b.onclic
 // Why "documents only" stopped before calling the model, and what can be done.
 function gate(why,previous,text){
  const card=node('div','','msg gate card'),row=node('div','','row')
- card.append(node('strong',{empty:say('색인한 문서가 없습니다.','No document is indexed.'),nomatch:say('질문과 일치하는 내용이 없습니다.','Nothing in your documents matches.'),excluded:say('찾은 자료를 모두 뺐습니다.','You took out everything that was found.'),error:say('문서 색인을 읽지 못했습니다.','The document index could not be read.'),room:say('찾은 자료를 담을 문맥이 부족합니다. 설정에서 문맥 길이를 늘리세요.','The context is too small for what was found. Raise the context length in Settings.')}[why]),
+ card.append(node('strong',{empty:say('색인한 문서가 없습니다.','No document is indexed.'),nomatch:say('질문과 일치하는 내용이 없습니다.','Nothing in your documents matches.'),excluded:say('찾은 자료를 모두 뺐습니다.','You took out everything that was found.'),scope:say('이 대화에서 쓰도록 고른 문서가 없습니다.','No document is chosen for this chat.'),error:say('문서 색인을 읽지 못했습니다.','The document index could not be read.'),room:say('찾은 자료를 담을 문맥이 부족합니다. 설정에서 문맥 길이를 늘리세요.','The context is too small for what was found. Raise the context length in Settings.')}[why]),
   node('small',say('문서만 모드라서 모델에 보내지 않았습니다.','Documents only: nothing was sent to the model.')))
  row.append(actButton(say('다시 검색','Search again'),()=>{skip.passages.clear();retry(previous,text)}))
  if(why!=='error'&&why!=='excluded')row.append(actButton(why==='room'?say('설정 열기','Open settings'):say('문서 추가','Add documents'),()=>{
@@ -384,7 +386,7 @@ function turnActions(){
   const edit=node('button',last?say('질문 수정','Edit question'):say('여기서 새로 묻기','Branch from here'))
   edit.onclick=()=>{
    if(active)return
-   if(!last){const kept=turns.slice(0,i);blank();turns=kept}else turns.pop()
+   if(!last){const kept=turns.slice(0,i),left=docSkip;blank();turns=kept;docSkip=left;listDocs()}else turns.pop()
    redraw();syncTopic();metrics();$('q').value=t.question;images=[...t.images||[]];showImages();$('q').focus()
   }
   if(last){

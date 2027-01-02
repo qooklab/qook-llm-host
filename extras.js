@@ -221,7 +221,7 @@ async function prepare(messages,question,left=newSkip()){
   // The history already stops at a topic break.
   const earlier=messages.slice(0,-1).filter(m=>m.role==='user').slice(-2).map(m=>m.content)
   let docs=[],hits=[]
-  try{docs=await docStore('readonly',s=>s.getAll());hits=rank(docs,question,earlier)}catch{sources.missing='error'}
+  try{const all=await docStore('readonly',s=>s.getAll());docs=inScope(all);if(all.length&&!docs.length)sources.missing='scope';hits=rank(docs,question,earlier)}catch{sources.missing='error'}
   let room=data.config.Context*.35
   const fits=hits.filter(h=>(room-=tokens(h.text))>0),kept=fits.filter(h=>!left.passages.has(h.text))
   if(!kept.length)sources.missing||=!docs.length?'empty':!hits.length?'nomatch':!fits.length?'room':'excluded'
@@ -243,32 +243,6 @@ async function prepare(messages,question,left=newSkip()){
  if(images.length&&!left.images)last.images=[...images]
  return sources
 }
-async function listDocs(){
- const docs=await docStore('readonly',s=>s.getAll()).catch(()=>[])
- $('docList').replaceChildren(...docs.map(d=>{
-  const row=node('div','','row'),drop=node('button','×')
-  drop.setAttribute('aria-label',say('문서 삭제','Remove document'))
-  drop.onclick=async()=>{await docStore('readwrite',s=>s.delete(d.name));listDocs()}
-  row.append(node('small',d.name+' · '+d.chunks.length),drop);return row
- }))
- $('docClear').hidden=docs.length<2
-}
-// Only new and changed files are read again, so adding a folder twice is cheap.
-async function addDocs(files){
- const known=new Map((await docStore('readonly',s=>s.getAll()).catch(()=>[])).map(d=>[d.name,d]))
- const failed=[];let added=0,same=0
- for(const [i,f] of files.entries()){
-  const name=f.webkitRelativePath||f.name,old=known.get(name)
-  if(old&&old.size===f.size&&old.modified===f.lastModified){same++;continue}
-  $('docStatus').textContent=say('색인 중… ','Indexing… ')+(i+1)+' / '+files.length
-  try{
-   const list=await pieces(f)
-   await docStore('readwrite',s=>s.put({name,size:f.size,modified:f.lastModified,chunks:list}));added++
-  }catch(e){failed.push(name+(e.message?' ('+e.message+')':''))}
- }
- $('docStatus').textContent=say('색인 '+added+'개 · 그대로 '+same+'개','Indexed '+added+' · unchanged '+same)+(failed.length?say(' · 읽지 못함: ',' · could not read: ')+failed.slice(0,5).join(', ')+(failed.length>5?' +'+(failed.length-5):''):'')
- listDocs()
-}
 const docKinds=/\.(txt|md|pdf|docx|csv|json|log|html|py|js|ts|go|java|c|cpp|cs)$/i
 $('docFiles').onchange=async e=>{const files=[...e.target.files];e.target.value='';await addDocs(files)}
 $('docFolder').onchange=async e=>{
@@ -279,9 +253,8 @@ $('docFolder').onchange=async e=>{
 }
 $('docClear').onclick=async()=>{
  if(!confirm(say('색인한 문서를 모두 지울까요? 원본 파일은 그대로 남습니다.','Remove every indexed document? Your files stay where they are.')))return
- await docStore('readwrite',s=>s.clear());$('docStatus').textContent='';listDocs()
+ await docStore('readwrite',s=>s.clear());docSkip.clear();$('docStatus').textContent='';listDocs()
 }
-listDocs()
 
 // The same switches sit in Settings and beside the input.
 const switches=[['useThink','think'],['useTools','tools'],['useDocs','docs'],['useStrict','strict'],['useRecall','recall']]

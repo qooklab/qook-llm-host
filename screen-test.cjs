@@ -315,6 +315,26 @@ async function run(origin,pairing){
   await p.locator('#agentLog, #pastLog').getByText('답변 끝').first().waitFor()
  })
 
+ // Documents: choose them per chat, see changes before indexing, score the search.
+ await test('documents can be scoped, previewed and scored',async p=>{
+  const add=(name,text)=>p.locator('#docFiles').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(text)})
+  await p.getByRole('button',{name:'설정',exact:true}).click();await p.locator('[data-tab="chat"]').click()
+  await add('alpha.txt','우산은 현관 선반에 둔다');await p.locator('#docList').getByText('alpha.txt').waitFor()
+  await add('beta.txt','열쇠는 서랍에 둔다');await p.locator('#docList').getByText('beta.txt').waitFor()
+  await p.getByText('검색 평가',{exact:true}).click()
+  await p.fill('#findCases','우산은 어디에? | 현관 선반\n열쇠는 어디에? | 금고');await p.click('#findRun')
+  await p.locator('#findResult').getByText('1 / 2').waitFor()
+  await p.getByRole('checkbox',{name:'이 대화에서 사용: alpha.txt'}).uncheck()
+  await p.locator('#docList').getByText('2개 중 1개 사용').waitFor()
+  await p.click('#findRun');await p.locator('#findResult').getByText('0 / 2').waitFor()
+  assert.deepEqual(await p.evaluate(async()=>{pref('docs','on');const q=[{role:'user',content:'우산은 어디에'}];const found=(await prepare(q,'우산은 어디에'));pref('docs','off');return [found.missing,q[0].content.includes('현관')]}),['nomatch',false])
+  await add('alpha.txt','우산은 베란다에 둔다 그리고 더 길어졌다')
+  await p.locator('#docPlan').getByText('변경 1').waitFor()
+  await p.locator('#docPlan').getByRole('button',{name:'취소'}).click()
+  await p.locator('#docStatus').getByText('색인하지 않았습니다.').waitFor()
+  assert.match(await p.evaluate(async()=>(await allDocs()).find(d=>d.name==='alpha.txt').chunks[0].text),/현관/)
+ })
+
  // Records belong to the host they were made on.
  await test('earlier records are taken over only when the user says so',async p=>{
   await p.evaluate(async()=>{
