@@ -335,6 +335,23 @@ async function run(origin,pairing){
   assert.match(await p.evaluate(async()=>(await allDocs()).find(d=>d.name==='alpha.txt').chunks[0].text),/현관/)
  })
 
+ // Bringing records in shows what would be added and never replaces any.
+ await test('a backup is previewed, adds only new records and refuses bad files',async p=>{
+  const give=body=>p.locator('#importHistory').setInputFiles({name:'b.json',mimeType:'application/json',buffer:Buffer.from(body)})
+  const file=JSON.stringify({kind:'qook-backup',chats:[{id:'c1',time:1,turns:[{question:'가져온 질문',answer:'답',info:''}]}],docs:[{name:'g.txt',chunks:[{text:'x',line:1}]}],tasks:[{id:'t1',root:'/x',time:1,title:'가져온 작업',history:[],notes:[],entries:[{kind:'change',state:'saved',path:'a.txt',before:'1',after:'2',raw:'evil',version:'v'}]}]})
+  await p.getByRole('button',{name:'설정',exact:true}).click();await p.locator('[data-tab="data"]').click()
+  await give(file)
+  const plan=p.locator('#importPlan');await plan.getByText('대화 · 파일에 1건, 새로 추가 1건, 중복 0건').waitFor()
+  await plan.getByRole('checkbox').nth(2).check()
+  await plan.getByRole('button',{name:'가져오기'}).click()
+  await p.getByText('가져왔습니다: 대화 1, Code Agent 작업 1').waitFor()
+  const kept=await p.evaluate(async()=>{const r=indexedDB.open(scoped('qook-agent'));const db=await new Promise(ok=>r.onsuccess=()=>ok(r.result));const all=db.transaction('tasks').objectStore('tasks').getAll();await new Promise(ok=>all.onsuccess=ok);return [all.result[0].entries[0].state,all.result[0].entries[0].raw,(await allDocs()).length,records.length]})
+  assert.deepEqual(kept,['imported','',0,1])
+  await give(file);await plan.getByText('대화 · 파일에 1건, 새로 추가 0건, 중복 1건').waitFor()
+  await give('{"kind":"qook-backup","chats":[{"id":1}]}');await p.getByText('아무것도 바꾸지 않았습니다.').waitFor()
+  assert.equal(await p.evaluate(()=>records.length),1)
+ })
+
  // Records belong to the host they were made on.
  await test('earlier records are taken over only when the user says so',async p=>{
   await p.evaluate(async()=>{

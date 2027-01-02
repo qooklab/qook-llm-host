@@ -77,7 +77,7 @@ function diffView(e,readonly){
   gap=false;pre.append(make('span',mark+' '+line,mark==='+'?'plus':mark==='-'?'minus':''))
  })
  card.append(pre)
- const label={saved:ui('저장됨','Saved'),skipped:ui('건너뜀','Skipped'),undone:ui('되돌림','Reverted')}[e.state]
+ const label={saved:ui('저장됨','Saved'),skipped:ui('건너뜀','Skipped'),undone:ui('되돌림','Reverted'),imported:ui('가져온 기록','Imported record')}[e.state]
  if(label)card.append(make('small',label))
  if(e.state==='saved'&&!readonly){const b=make('button',ui('되돌리기','Undo'),'undo');b.onclick=()=>busy(()=>undo(e));card.append(b)}
  return card
@@ -684,6 +684,7 @@ el('goal').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.prev
 for(const b of el('starters').querySelectorAll('button'))b.onclick=()=>{el('goal').value=b.textContent;submit()}
 
 function reset(){history=[];notes=[];trail=[];entries=[];overview='';snippets=[];info=null;el('contextUse').hidden=true;taskId=crypto.randomUUID();el('agentLog').replaceChildren();el('agentIntro').hidden=false;status('')}
+addEventListener('qook-imported',()=>listTasks())
 el('newTask').onclick=()=>{if(controller)return;reset();listTasks()}
 el('taskNew').onclick=()=>el('newTask').click()
 el('remember').addEventListener('change',()=>setTimeout(listTasks))

@@ -288,12 +288,6 @@ function download(name,text,type){
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 const today=()=>new Date().toLocaleDateString('sv-SE')
-// The same shape that "import" reads.
-$('exportAll').onclick=async()=>{
- const all=db?await request(store().getAll()):[]
- if(!all.length)return note(say('저장된 대화가 없습니다.','No saved conversations.'))
- download('qook-backup-'+today()+'.json',JSON.stringify(all),'application/json')
-}
 $('exportOne').onclick=()=>{
  if(!turns.length)return note(say('지금 열린 대화가 없습니다.','No conversation is open.'))
  download('qook-chat-'+today()+'.md',turns.map(t=>'## '+t.question+'\n\n'+t.answer+'\n').join('\n'),'text/markdown')

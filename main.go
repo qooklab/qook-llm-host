@@ -75,6 +75,9 @@ var reviewScript string
 //go:embed docs.js
 var docsScript string
 
+//go:embed backup.js
+var backupScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -628,7 +631,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+hostScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+experimentScript+"\n"+linkScript+"\n"+reviewScript+"\n"+docsScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+hostScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+experimentScript+"\n"+linkScript+"\n"+reviewScript+"\n"+docsScript+"\n"+backupScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {

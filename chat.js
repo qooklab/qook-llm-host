@@ -519,19 +519,6 @@ $('mic').onclick=async()=>{
   voiceTimer=setTimeout(()=>{if(recorder?.state==='recording')recorder.stop()},60000)
  }catch{stream?.getTracks().forEach(t=>t.stop());micIdle();note('마이크 권한과 브라우저의 녹음 지원 여부를 확인하세요.')}
 }
-$('importHistory').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f||!db)return
- try{
-  const items=JSON.parse(await f.text())
-  if(!Array.isArray(items)||!items.every(x=>typeof x.id==='string'&&Number.isFinite(x.time)&&['string','undefined'].includes(typeof x.name)&&Array.isArray(x.turns)&&x.turns.length&&x.turns.every(t=>typeof t.question==='string'&&typeof t.answer==='string'&&typeof t.info==='string')))throw Error()
-  const tx=db.transaction('threads','readwrite')
-  const result=new Promise((ok,no)=>{tx.oncomplete=ok;tx.onabort=no})
-  let n=0
-  for(const x of items){const r=tx.objectStore('threads').getKey(x.id);r.onsuccess=()=>{if(r.result===undefined){tx.objectStore('threads').put(x);n++}}}
-  await result;await listHistory();note(n+'개 대화를 가져왔습니다. 기존 기록은 유지했습니다.')
- }catch{note('올바른 QOOK 대화 백업인지 확인하세요.')}
-}
-
 openHistory().finally(()=>{sync();timer=setInterval(sync,1500)})
 
 // Keep the current conversation and unsent text during an inline model change.
