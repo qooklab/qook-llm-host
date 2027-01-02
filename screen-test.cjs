@@ -198,7 +198,8 @@ async function run(origin,pairing){
  })
  await test('the current state opens performance and logs',async p=>{
   await p.locator('#state').press('Enter')
-  assert.equal(await p.locator('#logs').isVisible(),true);assert.equal(await p.locator('#perfNow').isVisible(),true)
+  assert.equal(await p.locator('#logs').isVisible(),true);// The figures arrive with the next reading, so wait for them.
+  await p.locator('#perfNow').waitFor({state:'visible'})
   await p.getByRole('button',{name:'채팅',exact:true}).click()
   await p.locator('#state').click()
   assert.equal(await p.locator('#logs').isVisible(),true,'a mouse click did not open it')
