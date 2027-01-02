@@ -63,13 +63,26 @@ $('rename').onclick=()=>renameChat(thread)
 // Small models answer old questions again when given the whole conversation, so
 // only a short window is sent, and nothing from before a topic break.
 const recentTurns=4
-function buildChat(turns,text,english){
- const messages=[]
+// What the user took out of the next question in the preview.
+const newSkip=()=>({turns:new Set(),passages:new Set(),rules:false,earlier:false,images:false})
+let skip=newSkip()
+// The message list for a question: used both to send it and to preview it.
+async function compose(question,left){
+ const messages=buildChat(turns,question,english,left.turns),used=messages.used
+ const sources=await prepare(messages,question,left)
+ const earlier=pref('recall')==='on'?earlierAsks(turns,recentTurns,300):''
+ if(earlier&&!left.earlier){const last=messages.at(-1);last.content=(english?'[Earlier in this chat I said the following; use it if the question needs it]':'[이 대화 앞부분에서 내가 한 말. 질문에 필요하면 이 내용으로 답하세요]')+'\n'+earlier+'\n\n'+last.content}
+ messages.used=used
+ return {messages,sources,earlier}
+}
+function buildChat(turns,text,english,left){
+ const messages=[],used=[]
  // Follow-up questions need the picture again; only the latest one is sent.
  let pictured=false
  for(let i=turns.length-1;i>=0&&turns.length-i<=recentTurns&&!turns[i].cut;i--){
   // An answer cut off by the output limit is sent only when asked for.
-  if(turns[i].partial&&!turns[i].keep)continue
+  if(turns[i].partial&&!turns[i].keep||left?.has(turns[i]))continue
+  used.unshift(turns[i])
   // The latest answer stays whole for "fix that code"; older ones are shortened.
   const answer=turns[i].answer,short=i===turns.length-1||answer.length<=1500?answer:answer.slice(0,1500)+' …'
   const images=pictured?undefined:turns[i].images;pictured||=!!images
@@ -77,6 +90,7 @@ function buildChat(turns,text,english){
  }
  const focus=english?'(Answer only this message. Use the earlier conversation only if it follows on from it.)':'(이번 질문에만 답해 주세요. 앞 대화는 이 질문이 이어서 물을 때만 참고하고, 이전 질문에 다시 답하지 마세요.)'
  messages.push({role:'user',content:messages.length?text+'\n\n'+focus:text})
+ messages.used=used
  return messages
 }
 function topicBreak(){$('chat').append(node('div','여기부터 새 주제 · 위 대화는 모델에 보내지 않습니다','msg cut'))}
@@ -108,7 +122,7 @@ function chatContext(c){
  const estimated=Object.entries(c.parts),sum=estimated.reduce((s,p)=>s+p[1],0)||1,room=Math.max(0,c.total-c.tools)
  const parts=estimated.map(([k,n])=>[names[k],Math.round(room*n/sum),colors[k]])
  parts.push([names.tools,c.tools,colors.tools])
- drawContext($('chatContext'),parts,c.total,c.limit,c.dropped?(english?' · '+c.dropped+' old exchanges left out':' · 오래된 대화 '+c.dropped+'개 제외'):'')
+ drawContext($('chatContext'),parts,c.total,c.limit,(c.dropped?(english?' · '+c.dropped+' old exchanges left out':' · 오래된 대화 '+c.dropped+'개 제외'):'')+(english?' · total as reported by the engine':' · 합계는 엔진 보고값'))
 }
 // The parts of one request, for the bar.
 function contextParts(messages,res,sources){
@@ -124,7 +138,7 @@ function metrics(){
  $('total').textContent='대화 누적 '+sum.toLocaleString()+' 토큰'+(u?' · 직전 입력 '+u.prompt_tokens+' / 출력 '+u.completion_tokens:'')
 }
 function blank(){
- turns=[];thread=crypto.randomUUID()
+ turns=[];thread=crypto.randomUUID();skip=newSkip()
  $('threads').value='';historyList();$('chat').querySelectorAll('.msg').forEach(x=>x.remove())
  $('intro').hidden=false;$('q').value='';metrics();note('');syncTopic()
  try{localStorage.removeItem('recent')}catch{}
@@ -253,10 +267,10 @@ const actButton=(text,fn)=>{const b=node('button',text);b.type='button';b.onclic
 // Why "documents only" stopped before calling the model, and what can be done.
 function gate(why,previous,text){
  const card=node('div','','msg gate card'),row=node('div','','row')
- card.append(node('strong',{empty:say('색인한 문서가 없습니다.','No document is indexed.'),nomatch:say('질문과 일치하는 내용이 없습니다.','Nothing in your documents matches.'),error:say('문서 색인을 읽지 못했습니다.','The document index could not be read.'),room:say('찾은 자료를 담을 문맥이 부족합니다. 설정에서 문맥 길이를 늘리세요.','The context is too small for what was found. Raise the context length in Settings.')}[why]),
+ card.append(node('strong',{empty:say('색인한 문서가 없습니다.','No document is indexed.'),nomatch:say('질문과 일치하는 내용이 없습니다.','Nothing in your documents matches.'),excluded:say('찾은 자료를 모두 뺐습니다.','You took out everything that was found.'),error:say('문서 색인을 읽지 못했습니다.','The document index could not be read.'),room:say('찾은 자료를 담을 문맥이 부족합니다. 설정에서 문맥 길이를 늘리세요.','The context is too small for what was found. Raise the context length in Settings.')}[why]),
   node('small',say('문서만 모드라서 모델에 보내지 않았습니다.','Documents only: nothing was sent to the model.')))
- row.append(actButton(say('다시 검색','Search again'),()=>retry(previous,text)))
- if(why!=='error')row.append(actButton(why==='room'?say('설정 열기','Open settings'):say('문서 추가','Add documents'),()=>{
+ row.append(actButton(say('다시 검색','Search again'),()=>{skip.passages.clear();retry(previous,text)}))
+ if(why!=='error'&&why!=='excluded')row.append(actButton(why==='room'?say('설정 열기','Open settings'):say('문서 추가','Add documents'),()=>{
   const target=$(why==='room'?'ctx':'docList')
   tabs[[...document.querySelectorAll('section')].indexOf(target.closest('section'))].click()
   const group=target.closest('[data-group]');if(group)document.querySelector('[data-tab="'+group.dataset.group+'"]').click()
@@ -284,7 +298,8 @@ form.onsubmit=async e=>{
  if(active){active.abort();return}
  const text=$('q').value.trim();if(!text||voiceBusy||$('send').disabled)return
  const source=data.config.Model+' · '+data.device,history=turns.length
- const messages=buildChat(turns,text,english),previous=redo;redo=null
+ const previous=redo;redo=null
+ let messages,earlier
  const attached=[...images]
  cue('send');active=new AbortController();$('send').textContent='중지'
  for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','topic','q'])$(id).disabled=true
@@ -295,9 +310,8 @@ form.onsubmit=async e=>{
  const started=performance.now()
  let out=''
  try{
-  const sources=await prepare(messages,text)
-  const earlier=pref('recall')==='on'?earlierAsks(turns,recentTurns,300):''
-  if(earlier){const last=messages.at(-1);last.content=(english?'[Earlier in this chat I said the following; use it if the question needs it]':'[이 대화 앞부분에서 내가 한 말. 질문에 필요하면 이 내용으로 답하세요]')+'\n'+earlier+'\n\n'+last.content}
+  let sources
+  ;({messages,sources,earlier}=await compose(text,skip))
   if(documentsOnly()&&sources.missing)throw Object.assign(Error(),{name:'NoEvidence',why:sources.missing})
   images=[];showImages()
   const res=await converse(messages,active.signal,answer)
@@ -307,10 +321,10 @@ form.onsubmit=async e=>{
   const used=(messages.length-1)/2-res.dropped,usage=res.usage
   const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',res.speed&&res.speed.toFixed(1)+' tok/s',
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
-   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',sources.missing?say('문서 근거 없음','No matching documents'):'',earlier?say('앞에서 한 말 함께 보냄','Sent earlier questions'):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
+   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',sources.missing?say('문서 근거 없음','No matching documents'):'',earlier&&!skip.earlier?say('앞에서 한 말 함께 보냄','Sent earlier questions'):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
   const context=usage?contextParts(messages,res,sources):undefined
   const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,passages:sources.passages,images:attached.length?attached:undefined,partial:res.limit||undefined}
-  cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
+  skip=newSkip();cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false
   const card=node('article','','msg');renderAnswer(card,t);$('results').prepend(card)
@@ -374,7 +388,7 @@ const catalog=[
  {pattern:/phi-3-mini-4k/i,name:'Phi-3 Mini 3.8B',by:'Microsoft',country:'미국',date:'2024.04',level:'범용 · 4K 문맥',work:'영어 요약, 간단한 코드 설명',link:'microsoft/Phi-3-mini-4k-instruct-gguf'},
  {pattern:/Llama-3[.]2-3B/i,name:'Llama 3.2 3B',by:'Meta',country:'미국',date:'2024.09',level:'경량 · 범용',work:'영어 대화와 문서 분류',link:'bartowski/Llama-3.2-3B-Instruct-GGUF'},
  {pattern:/Mistral-7B-Instruct-v0[.]3/i,name:'Mistral 7B v0.3',by:'Mistral AI',country:'프랑스',date:'2024.05',level:'범용 · 7B',work:'영문 지시 수행과 요약',link:'bartowski/Mistral-7B-Instruct-v0.3-GGUF'},
- {pattern:/^Qwen3-0[.]6B[-.]/i,name:'Qwen3 0.6B',by:'Alibaba · Qwen Team',country:'중국',date:'2025.04',level:'경량 · 기초',work:'짧은 질문, 분류, 문장 변환',proof:'저사양 노트북 우선 추천'},
+ {pattern:/^Qwen3-0[.]6B[-.]/i,name:'Qwen3 0.6B',by:'Alibaba · Qwen Team',country:'중국',date:'2025.04',level:'경량 · 기초',work:'짧은 질문, 분류, 문장 변환'},
  {pattern:/^Qwen3-4B[-.]/i,name:'Qwen3 4B',by:'Alibaba · Qwen Team',country:'중국',date:'2025.04',level:'범용 · 중급',work:'일상 대화, 요약, 코드 설명',proof:'코딩 사례 1/8 · 71.42 tok/s'},
  {pattern:/^qwen2[.]5-coder-7b-instruct[-.]/i,name:'Qwen2.5-Coder 7B',by:'Alibaba · Qwen Team',country:'중국',date:'2024.09',level:'코딩 특화 · 심화',work:'함수 작성, 디버깅, 리팩토링',proof:'코딩 사례 8/8 · 45.45 tok/s'},
  {pattern:/exaone[-.]3[.]5-2[.]4b/i,name:'EXAONE 3.5 2.4B',by:'LG AI연구원',country:'대한민국',date:'2024.12',level:'경량 · 한국어',work:'한국어 요약, 한국어·영어 비교',link:'LGAI-EXAONE/EXAONE-3.5-2.4B-Instruct-GGUF'},
@@ -385,7 +399,8 @@ const catalog=[
  {pattern:/qwen2[.]5-coder-3b-instruct/i,name:'Qwen2.5-Coder 3B',by:'Alibaba · Qwen Team',country:'중국',date:'2024.11',level:'코딩 · 경량',work:'7B와 코드 생성 비교',link:'Qwen/Qwen2.5-Coder-3B-Instruct-GGUF'}
 ]
 let libraryState=''
-$('pick').onclick=$('conn').onclick=()=>tabs[2].click()
+$('pick').onclick=()=>tabs[2].click()
+$('conn').onclick=()=>openStatus()
 function renderLibrary(d,busy){
  $('status').textContent='로컬 · '+d.state
  $('quick').textContent=(catalog.find(m=>m.pattern.test(d.config.Model))?.name||'모델 선택')+' ⌄'

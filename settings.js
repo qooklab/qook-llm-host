@@ -2,7 +2,7 @@
 // no keys, and nothing that opens this computer to others or runs a program.
 ;(()=>{
 if(isRemote)return $('appBackup').remove()
-const prefs=['qook-think','qook-tools','qook-docs','qook-strict','qook-recall','qook-preset','qook-rules','qook-lang','qook-color','qook-sound','qook-fx','qook-close-ask','qook-auto-exit','save']
+const prefs=['qook-think','qook-tools','qook-docs','qook-strict','qook-recall','qook-preset','qook-rules','qook-profiles','qook-lang','qook-color','qook-sound','qook-fx','qook-close-ask','qook-auto-exit','save']
 const backupSay=s=>$('settingsNote').textContent=s
 async function features(change){
  const r=await fetch('/api/features',{method:change?'POST':'GET',headers:{'X-Qook':sessionToken,'Content-Type':'application/json'},body:change&&JSON.stringify(change)})

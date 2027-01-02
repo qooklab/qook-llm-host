@@ -17,9 +17,9 @@ Extract the archive to a new folder. Open PowerShell there. Check that curl.exe 
 .\qook-llm-host.exe
 ~~~
 
-The default setup downloads Qwen3 0.6B and the CPU and Vulkan engines. QOOK falls back to CPU if a compatible GPU is unavailable. Add -CpuOnly to skip downloading the GPU engine on a laptop, or -Large -Coder to include Qwen3 4B and Qwen2.5-Coder 7B.
+The default setup downloads Gemma 3 1B (Google, about 806 MB) and the CPU and Vulkan engines. It first lists the engine, graphics device, free disk and files, then asks. -PlanOnly only lists, -Yes does not ask, and an existing GGUF in models is used instead. Models from China (Qwen, DeepSeek) are downloaded only with -AllowChinese (ALLOW_CHINESE=1 on Linux). QOOK falls back to CPU if a compatible GPU is unavailable. Add -CpuOnly to skip downloading the GPU engine on a laptop, or -Large to include Gemma 3 4B. The coding model Qwen2.5-Coder 7B needs -Coder -AllowChinese.
 
-For all 11 chat models and offline dictation, replace the setup command with the following. Check each model's license before use. Some models have research-only terms.
+For every listed chat model outside China and offline dictation, replace the setup command with the following. Check each model's license before use. Some models have research-only terms.
 
 ~~~powershell
 .\setup-windows.ps1 -Prebuilt -AllModels -Voice
@@ -41,17 +41,17 @@ PREBUILT=1 bash setup-linux.sh
 The default Linux setup uses the CPU. For Vulkan, prepare a compatible GPU driver and Vulkan loader. Replace the setup command with the following to include GPU support and both larger models.
 
 ~~~bash
-PREBUILT=1 GPU=1 LARGE=1 CODER=1 bash setup-linux.sh
+PREBUILT=1 GPU=1 LARGE=1 bash setup-linux.sh
 ~~~
 
-Use PREBUILT=1 ALL_MODELS=1 bash setup-linux.sh for all 11 models. Add VOICE=1 to download the Whisper model. On Linux, supply the Linux whisper-cli executable and its shared libraries separately in runtime/voice. Keep the server terminal open.
+Use PREBUILT=1 ALL_MODELS=1 bash setup-linux.sh for every listed model outside China, adding ALLOW_CHINESE=1 for the rest. Add VOICE=1 to download the Whisper model. On Linux, supply the Linux whisper-cli executable and its shared libraries separately in runtime/voice. Keep the server terminal open.
 
 ## 2. Connect and verify
 
 1. On the host, open http://127.0.0.1:17831/ in your browser. For a remote machine, first open the tunnel below.
-2. Look for LOCAL HOSTED and 준비 (Ready). Open 모델 안내 (Models) to check the active model and GPU or CPU.
+2. Look for LOCAL HOSTED and 준비 (Ready). Open 모델 (Models) to check the active model and GPU or CPU.
 3. In 채팅 (Chat), send “What is 2 + 3? Reply with a number.” Check the output token count and speed below the answer.
-4. Select a different model in 모델 안내 and click 불러오기 (Load). If memory runs low, try a context length of 2048 in 설정 (Settings). Use 종료 (Exit) to stop both the app and the engine.
+4. Select a different model in 모델 (Models) and click 불러오기 (Load). If memory runs low, try a context length of 2048 in 설정 (Settings). Use 종료 (Exit) to stop both the app and the engine.
 5. History stays in the browser profile for that address. A local app and a tunnel use the same address, so separate profiles help keep conversations apart. Remote sessions send prompts, attachments and dictation audio to the server. On a phone, 127.0.0.1 refers to the phone itself.
 
 ### Remote access over SSH
@@ -68,7 +68,7 @@ Keep this terminal open and visit http://127.0.0.1:17831/ on the client. Use por
 
 ### Windows to Windows
 
-Copy qook-llm-host.exe, runtime and models together. Include at least one compatible GGUF file. You can omit runtime/linux, .tools and config. On CPU-only machines you can also omit runtime/vulkan. Start the executable. Qwen3 0.6B is preferred on first launch if present. Use this method if the machine restricts PowerShell scripts.
+Copy qook-llm-host.exe, runtime and models together. Include at least one compatible GGUF file. You can omit runtime/linux, .tools and config. On CPU-only machines you can also omit runtime/vulkan. Start the executable. On first launch Gemma 3 1B is preferred, then any model that is not from a Chinese developer. Use this method if the machine restricts PowerShell scripts.
 
 ### Ubuntu to Ubuntu
 
@@ -88,7 +88,7 @@ Install Go 1.25 or newer and open the repository root. Keep the app closed durin
 ### Windows
 
 ~~~powershell
-.\setup-windows.ps1 -Large -Coder
+.\setup-windows.ps1 -Large
 .\qook-llm-host.exe
 ~~~
 
@@ -100,7 +100,7 @@ Install the packages from section 1. From the repository root, run the following
 
 ~~~bash
 go version
-LARGE=1 CODER=1 bash setup-linux.sh
+LARGE=1 bash setup-linux.sh
 ./qook-llm-host
 ~~~
 

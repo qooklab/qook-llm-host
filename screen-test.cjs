@@ -14,7 +14,7 @@ function mockEngine(){
  localStorage.setItem('qook-close-ask','off')
  const real=window.fetch
  const mock=window.mock={chats:[],loads:[],reply:'ok',loadStatus:0,loadFails:false,
-  state:'준비',config:{Model:'mock-model.gguf',Context:4096,Temperature:0.7}}
+  state:'준비',models:['mock-model.gguf','other-model.gguf'],config:{Model:'mock-model.gguf',Context:4096,Temperature:0.7}}
  const chunk=(content,finish)=>'data: '+JSON.stringify({choices:[{delta:{content},finish_reason:finish||null}]})
  const replies={
   ok:[chunk('답변 ','')+'\n\n',chunk('끝','stop')+'\n\ndata: [DONE]\n\n'],
@@ -28,7 +28,7 @@ function mockEngine(){
   const at=String(url)
   if(at.startsWith('/api/state')){
    const s=await (await real(url,options)).json()
-   return Response.json({...s,state:mock.state,config:{...mock.config},models:['mock-model.gguf','other-model.gguf'],device:'mock',vision:false})
+   return Response.json({...s,state:mock.state,config:{...mock.config},models:[...mock.models],device:'mock',vision:false})
   }
   if(at==='/api/load'){
    const want=JSON.parse(options.body);mock.loads.push(want)
@@ -184,6 +184,100 @@ async function run(origin,pairing){
   await p.getByRole('button',{name:'다음 질문에 포함'}).click()
   await ask(p,'이어서')
   assert.equal(await p.evaluate(()=>mock.chats[2].length),3)
+ })
+
+ // U01: five menu entries; measuring sits with experiments, logs behind the state.
+ const menu=p=>p.locator('.bar nav button:visible').allInnerTexts()
+ await test('the menu groups models and experiments',async p=>{
+  assert.deepEqual(await menu(p),['채팅','Code Agent','모델','실험','설정'])
+  await p.getByRole('button',{name:'실험',exact:true}).click()
+  assert.equal(await p.locator('#benchBox').isVisible(),true)
+  await p.getByRole('button',{name:'모델',exact:true}).click()
+  assert.equal(await p.locator('#benchBox').isVisible(),false);assert.equal(await p.locator('#perfBox').isVisible(),false)
+  assert.equal(await p.locator('#load').isVisible(),true)
+ })
+ await test('the current state opens performance and logs',async p=>{
+  await p.locator('#state').press('Enter')
+  assert.equal(await p.locator('#logs').isVisible(),true);assert.equal(await p.locator('#perfNow').isVisible(),true)
+  await p.getByRole('button',{name:'채팅',exact:true}).click()
+  await p.locator('#state').click()
+  assert.equal(await p.locator('#logs').isVisible(),true,'a mouse click did not open it')
+ })
+ await test('on a narrow screen the status line leads there in two taps',async p=>{
+  await p.setViewportSize({width:390,height:760})
+  await p.locator('#state').click();await p.locator('#statusOpen').click()
+  assert.equal(await p.locator('#logs').isVisible(),true)
+ })
+ await test('the context bar sits above the input, not under the history',async p=>{
+  await p.evaluate(()=>chatContext({total:50,limit:4096,tools:0,parts:{question:50}}))
+  const bar=await p.locator('#chatContext').boundingBox(),input=await p.locator('form').boundingBox()
+  assert.ok(Math.abs(bar.x-input.x)<4&&bar.y<input.y,JSON.stringify([bar,input]))
+ })
+ await test('a narrow screen keeps chat and agent and folds the rest',async p=>{
+  await p.setViewportSize({width:390,height:760})
+  assert.deepEqual((await menu(p)).map(t=>t.replace(/\s*⌄/,'')),['채팅','Code Agent','더보기'])
+ })
+ await test('with no model the first screen leads to one',async p=>{
+  await p.evaluate(()=>mock.models=[]);await p.locator('#findModel').waitFor({state:'visible',timeout:10000})
+ })
+
+ // F01: profiles bundle settings; applying shows the changes first.
+ const saveProfile=(p,name)=>p.evaluate(n=>{tabs[3].click();document.querySelector('[data-tab="infer"]').click();document.querySelector('[data-profile="'+n+'"] [data-act="save"]').click()},name)
+ const applyProfile=(p,name)=>p.locator('[data-profile="'+name+'"] [data-act="apply"]').click()
+ await test('a profile restores what it saved, after showing the changes',async p=>{
+  await p.evaluate(()=>{pref('rules','코드만 답해');pref('tools','off')});await saveProfile(p,'code')
+  await p.evaluate(()=>{pref('rules','');pref('tools','on');showSwitches();mock.config={...mock.config,Temperature:1.2}})
+  await p.waitForFunction(()=>data.config.Temperature===1.2)
+  await p.evaluate(()=>{window.asked=[];window.confirm=t=>(asked.push(t),true)})
+  await applyProfile(p,'code');await p.waitForFunction(()=>pref('rules')==='코드만 답해')
+  assert.match(await p.evaluate(()=>asked[0]),/Temperature[\s\S]*1\.2[\s\S]*0\.7/)
+  assert.doesNotMatch(await p.evaluate(()=>asked[0]),/새 대화/)
+  assert.equal(await p.evaluate(()=>pref('tools')),'off');assert.equal(await p.evaluate(()=>mock.loads.at(-1).Temperature),.7)
+ })
+ await test('refusing a profile changes nothing; a reload is announced',async p=>{
+  await saveProfile(p,'chat')
+  await p.evaluate(()=>{pref('rules','그대로');mock.config={...mock.config,Context:8192}})
+  await p.waitForFunction(()=>data.config.Context===8192)
+  await p.evaluate(()=>{window.asked=[];window.confirm=t=>(asked.push(t),false)})
+  await applyProfile(p,'chat')
+  assert.match(await p.evaluate(()=>asked[0]),/다시 불러/)
+  assert.equal(await p.evaluate(()=>pref('rules')),'그대로');assert.equal(await p.evaluate(()=>mock.loads.length),0)
+ })
+ await test('a profile never touches connection permissions',async p=>{
+  const sent=[];p.on('request',r=>{if(r.method()==='POST'&&r.url().includes('/api/features'))sent.push(r.url())})
+  await saveProfile(p,'docs');await p.evaluate(()=>{pref('rules','x');window.confirm=()=>true});await applyProfile(p,'docs')
+  await p.waitForFunction(()=>pref('rules')==='')
+  assert.equal(sent.length,0)
+ })
+
+ // U02: what the next question will carry, before it is sent.
+ const draft=async(p,text)=>{await p.fill('#q',text);await p.locator('#sendPlan').waitFor({state:'visible'})}
+ await test('the plan before sending names the model and the history, as an estimate',async p=>{
+  await ask(p,'내 이름은 길동');await draft(p,'내 이름은?')
+  await p.waitForFunction(()=>/이전 대화 1개/.test($('sendPlan').textContent))
+  const shown=await p.locator('#sendPlan summary').innerText()
+  assert.match(shown,/예상/);assert.match(shown,/mock-model/);assert.match(shown,/토큰/)
+  assert.equal(await p.evaluate(()=>mock.chats.length),1,'the preview called the model')
+ })
+ await test('a turn taken out of the plan is not sent',async p=>{
+  await ask(p,'비밀 질문');await draft(p,'다음')
+  await p.locator('#sendPlan summary').click()
+  await p.locator('#sendParts label',{hasText:'비밀 질문'}).locator('input').uncheck()
+  await p.click('#send');await p.waitForFunction(()=>turns.length===2&&!active)
+  assert.equal(await p.evaluate(()=>mock.chats[1].length),1)
+  assert.doesNotMatch(await p.evaluate(()=>mock.chats[1][0].content),/비밀/)
+ })
+ await test('documents and instructions can be taken out',async p=>{
+  await addDoc(p);await p.evaluate(()=>{pref('docs','on');pref('rules','반말로 답해');showSwitches()})
+  await draft(p,'고양이 이름은?');await p.locator('#sendPlan summary').click()
+  for(const text of ['cat.txt','반말로'])await p.locator('#sendParts label',{hasText:text}).locator('input').uncheck()
+  await p.click('#send');await p.waitForFunction(()=>turns.length===1&&!active)
+  assert.doesNotMatch(await p.evaluate(()=>mock.chats[0][0].content),/나비|반말/)
+ })
+ await test('turns that will not be sent are counted',async p=>{
+  for(let i=0;i<6;i++)await ask(p,'질문 '+i)
+  await draft(p,'그리고?')
+  await p.waitForFunction(()=>/이전 대화 4개 · 제외 2개/.test($('sendPlan').textContent))
  })
 
  // Code Agent tasks are kept in the browser and survive a reload.

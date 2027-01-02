@@ -16,11 +16,17 @@ func TestStartConfig(t *testing.T) {
 		t.Fatal("saved settings ignored", c)
 	}
 	c, kept := startConfig([]byte(`{"Model":"gone.gguf","Context":2048,"Temperature":1}`), installed)
-	if kept || c != (Config{"Qwen3-0.6B-Q8_0.gguf", 2048, 1}) {
+	if kept || c != (Config{"big.gguf", 2048, 1}) {
 		t.Fatal("no fallback for a deleted model", c)
 	}
-	if c, _ := startConfig([]byte(`broken`), installed); c.Model != "Qwen3-0.6B-Q8_0.gguf" || !valid(c) {
+	if c, _ := startConfig([]byte(`broken`), installed); c.Model != "big.gguf" || !valid(c) {
 		t.Fatal("broken settings", c)
+	}
+	if got := firstModel([]string{"Qwen3-0.6B-Q8_0.gguf", "big.gguf", "google_gemma-3-1b-it-Q4_K_M.gguf"}); got != "google_gemma-3-1b-it-Q4_K_M.gguf" {
+		t.Fatal("recommended model not preferred", got)
+	}
+	if got := firstModel([]string{"Qwen3-0.6B-Q8_0.gguf"}); got != "Qwen3-0.6B-Q8_0.gguf" {
+		t.Fatal("an installed model must still load", got)
 	}
 	if c, _ := startConfig(nil, nil); c.Model != "" {
 		t.Fatal("model without files", c)

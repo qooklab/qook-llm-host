@@ -216,7 +216,7 @@ const presets={
 const documentsOnly=()=>pref('docs')==='on'&&pref('strict')==='on'
 // The question as sent: with instructions and matching document pieces. Only the
 // question itself is kept in history.
-async function prepare(messages,question){
+async function prepare(messages,question,left=newSkip()){
  const last=messages.at(-1),sources=[]
  if(pref('docs')==='on'){
   // The history already stops at a topic break.
@@ -224,8 +224,8 @@ async function prepare(messages,question){
   let docs=[],hits=[]
   try{docs=await docStore('readonly',s=>s.getAll());hits=rank(docs,question,earlier)}catch{sources.missing='error'}
   let room=data.config.Context*.35
-  const kept=hits.filter(h=>(room-=tokens(h.text))>0)
-  if(!kept.length)sources.missing||=!docs.length?'empty':!hits.length?'nomatch':'room'
+  const fits=hits.filter(h=>(room-=tokens(h.text))>0),kept=fits.filter(h=>!left.passages.has(h.text))
+  if(!kept.length)sources.missing||=!docs.length?'empty':!hits.length?'nomatch':!fits.length?'room':'excluded'
   if(kept.length){
    const label=h=>[h.name,where(h)].filter(Boolean).join(' ')
    sources.push(...new Set(kept.map(label)))
@@ -237,10 +237,11 @@ async function prepare(messages,question){
  }
  const rules=[presets[pref('preset')],pref('rules').trim()].filter(Boolean).join('\n')
  // They go with the newest message, as the oldest ones are dropped to fit.
- if(rules){last.content=say('(사용자 지침)','(User instructions)')+'\n'+rules+'\n\n'+last.content;sources.rules=rules}
+ if(rules&&left.rules)sources.rules=rules
+ else if(rules){last.content=say('(사용자 지침)','(User instructions)')+'\n'+rules+'\n\n'+last.content;sources.rules=rules}
  // A model without vision refuses pictures left over from another model.
  for(const m of messages)if(!data.vision||images.length)delete m.images
- if(images.length)last.images=[...images]
+ if(images.length&&!left.images)last.images=[...images]
  return sources
 }
 async function listDocs(){
@@ -301,8 +302,13 @@ for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{
  for(const other of document.querySelectorAll('[data-tab]'))other.setAttribute('aria-pressed',String(other===b))
  for(const group of document.querySelectorAll('[data-group]'))group.hidden=group.dataset.group!==b.dataset.tab
 }
-// On a narrow screen the usage figures open with a tap on the status line.
-$('state').onclick=()=>$('state').parentElement.classList.toggle('open')
+// On a narrow screen a tap on the status line opens the usage figures and a way
+// to the status view; on a wide one it goes there at once.
+$('state').onclick=()=>{
+ if(isRemote||matchMedia('(max-width:1023px)').matches)$('state').parentElement.classList.toggle('open')
+ else openStatus()
+}
+$('statusOpen').onclick=()=>openStatus()
 
 function download(name,text,type){
  const a=document.createElement('a')

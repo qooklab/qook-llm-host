@@ -35,7 +35,7 @@ async function run(){
    assert.equal(await p.locator('#notice').textContent(),'')
  }
  console.log(await p.locator('#state').textContent())
- await p.getByRole('button',{name:'모델 안내',exact:true}).click()
+ await p.getByRole('button',{name:'모델',exact:true}).click()
  const cards=p.locator('#catalog .modelCard')
  assert.ok(await cards.count()>=3)
  console.log('installed',await cards.count())

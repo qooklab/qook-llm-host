@@ -54,6 +54,12 @@ var perfScript string
 //go:embed settings.js
 var settingsScript string
 
+//go:embed profiles.js
+var profilesScript string
+
+//go:embed sendplan.js
+var sendPlanScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -528,6 +534,22 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// firstModel picks what to load when nothing was chosen: a model that is not
+// left out by default, the smallest recommended one first.
+func firstModel(installed []string) string {
+	for _, m := range installed {
+		if strings.Contains(strings.ToLower(m), "gemma-3-1b-it") {
+			return m
+		}
+	}
+	for _, m := range installed {
+		if !fromChina(m) {
+			return m
+		}
+	}
+	return installed[0]
+}
+
 // startConfig returns what to load at startup. kept reports whether the saved
 // settings were used as they are.
 func startConfig(saved []byte, installed []string) (Config, bool) {
@@ -539,13 +561,7 @@ func startConfig(saved []byte, installed []string) (Config, bool) {
 		return Config{}, false
 	}
 	next := cfg
-	next.Model = installed[0]
-	for _, m := range installed {
-		if strings.HasPrefix(m, "Qwen3-0.6B") {
-			next.Model = m
-			break
-		}
-	}
+	next.Model = firstModel(installed)
 	// Keep the other saved values when only the model is gone.
 	c.Model = next.Model
 	if valid(c) {
@@ -570,7 +586,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+perfScript+"\n"+settingsScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {

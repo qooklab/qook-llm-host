@@ -12,14 +12,14 @@ Git 저장소에는 실행 파일과 ZIP이 포함되지 않습니다. 소스를
 
 ### Windows 10/11 x64 · PowerShell
 
-curl.exe와 tar.exe가 있는 환경에서 아래 두 줄을 실행하세요. 기본은 작은 Qwen3 0.6B와 CPU·Vulkan 엔진입니다. GPU가 없으면 CPU를 사용합니다.
+curl.exe와 tar.exe가 있는 환경에서 아래 두 줄을 실행하세요. 기본은 Gemma 3 1B(Google, 약 806 MB)와 CPU·Vulkan 엔진입니다. GPU가 없으면 CPU를 사용합니다. 스크립트는 엔진, 그래픽 장치, 디스크 여유와 받을 파일을 먼저 보여 주고 확인을 받습니다. -PlanOnly는 목록만 보여 주고, -Yes는 묻지 않습니다. models 폴더에 GGUF가 이미 있으면 기본 모델을 받지 않습니다. 중국 개발사 모델(Qwen, DeepSeek)은 -AllowChinese를 붙일 때만 받습니다.
 
 ~~~powershell
 .\setup-windows.ps1 -Prebuilt
 .\qook-llm-host.exe
 ~~~
 
-노트북에서 CPU만 준비할 때는 첫 줄에 -CpuOnly를 추가하세요. 일반 대화와 코딩용 모델을 함께 받으려면 첫 줄에 -Large -Coder를 추가하세요. 개인 연구용 모델 11개와 받아쓰기를 모두 설치하려면 첫 줄을 다음 명령으로 교체하세요. 이미 받은 모델은 해시를 검사해 재사용합니다.
+노트북에서 CPU만 준비할 때는 첫 줄에 -CpuOnly를 추가하세요. 더 큰 대화 모델(Gemma 3 4B)은 -Large를 추가하세요. 코딩용 Qwen2.5-Coder 7B는 -Coder -AllowChinese가 필요합니다. 중국 개발사를 뺀 대화 모델과 받아쓰기를 모두 설치하려면 첫 줄을 다음 명령으로 교체하세요. 이미 받은 모델은 해시를 검사해 재사용합니다.
 
 ~~~powershell
 .\setup-windows.ps1 -Prebuilt -AllModels -Voice
@@ -41,17 +41,17 @@ PREBUILT=1 bash setup-linux.sh
 기본은 CPU입니다. GPU를 사용할 서버에서는 Vulkan 드라이버와 로더를 먼저 준비한 후 설치 줄을 다음 명령으로 바꾸세요. 실행 터미널을 열어 두세요.
 
 ~~~bash
-PREBUILT=1 GPU=1 LARGE=1 CODER=1 bash setup-linux.sh
+PREBUILT=1 GPU=1 LARGE=1 bash setup-linux.sh
 ~~~
 
-11종 설치에는 PREBUILT=1 ALL_MODELS=1 bash setup-linux.sh 를 사용하세요. VOICE=1을 추가하면 Whisper 모델을 받습니다. Linux용 whisper-cli와 공유 라이브러리는 별도로 runtime/voice 아래에 준비해야 합니다.
+목록의 대화 모델을 모두 받으려면 PREBUILT=1 ALL_MODELS=1 bash setup-linux.sh 를 사용하세요. 중국 개발사 모델까지 받으려면 ALLOW_CHINESE=1을 추가합니다. VOICE=1을 추가하면 Whisper 모델을 받습니다. Linux용 whisper-cli와 공유 라이브러리는 별도로 runtime/voice 아래에 준비해야 합니다.
 
 ## 2. 접속하고 정상 동작 확인하기
 
 1. 같은 PC에서는 http://127.0.0.1:17831/ 을 여세요. 다른 서버는 아래 SSH 터널을 먼저 연결하세요.
-2. 상단 LOCAL HOSTED와 준비 상태를 확인하세요. 모델 안내에서 사용 중인 모델과 GPU 또는 CPU를 확인하세요.
+2. 상단 LOCAL HOSTED와 준비 상태를 확인하세요. 모델 화면에서 사용 중인 모델과 GPU 또는 CPU를 확인하세요.
 3. 채팅에 ‘2 더하기 3은? 숫자로만 답해.’를 보내세요. 답변 아래에 출력 토큰과 생성 속도가 표시되는지 확인하세요.
-4. 모델 안내에서 다른 모델을 선택하고 불러오기를 누르세요. 메모리가 부족하면 설정에서 문맥을 2048로 낮추세요. 종료 버튼으로 서버와 모델을 함께 닫습니다.
+4. 모델 화면에서 다른 모델을 선택하고 불러오기를 누르세요. 메모리가 부족하면 설정에서 문맥을 2048로 낮추세요. 종료 버튼으로 서버와 모델을 함께 닫습니다.
 5. 대화는 접속 브라우저의 해당 주소에 저장됩니다. 로컬과 SSH 터널이 같은 주소를 쓰므로 별도 브라우저 프로필을 권장합니다. 서버 모드에서는 질문과 첨부 내용이 그 서버로 전달됩니다. 스마트폰의 127.0.0.1은 스마트폰 자체입니다.
 
 ### 원격 브라우저 접속
@@ -68,13 +68,13 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17831:127.0.0.1:17831 user@serve
 
 ### Windows PC에서 다른 Windows PC로 복사
 
-이미 준비된 경우 **qook-llm-host.exe, runtime 폴더, models 폴더**만 같은 구조로 복사하세요. runtime/linux는 제외하고, GPU 없는 기기는 runtime/vulkan도 생략할 수 있습니다. .tools와 config는 필요 없습니다. 쓰기 가능한 위치에서 실행합니다. 모델을 하나만 복사해도 됩니다. 첫 실행은 Qwen3 0.6B가 있으면 우선 선택합니다.
+이미 준비된 경우 **qook-llm-host.exe, runtime 폴더, models 폴더**만 같은 구조로 복사하세요. runtime/linux는 제외하고, GPU 없는 기기는 runtime/vulkan도 생략할 수 있습니다. .tools와 config는 필요 없습니다. 쓰기 가능한 위치에서 실행합니다. 모델을 하나만 복사해도 됩니다. 첫 실행은 Gemma 3 1B가 있으면 우선 선택하고, 없으면 중국 개발사가 아닌 모델을 먼저 고릅니다.
 
 소스부터 준비한다면 저장소의 최신 작업 파일을 옮기고 Go 1.25 이상, PowerShell, curl.exe, tar.exe가 있는 환경에서 아래 명령을 사용하세요. Git에 올리지 않은 변경은 다른 PC의 clone에 포함되지 않습니다.
 
 ~~~powershell
-# 기본 0.6B와 4B, Coder 7B, CPU 및 Vulkan
-.\setup-windows.ps1 -Large -Coder
+# Gemma 3 1B와 4B, CPU 및 Vulkan
+.\setup-windows.ps1 -Large
 .\qook-llm-host.exe
 ~~~
 
@@ -106,12 +106,12 @@ Go 1.25 이상을 준비하고 프로젝트 루트에서 실행하세요. PREBUI
 
 ~~~bash
 go version
-LARGE=1 CODER=1 bash setup-linux.sh
+LARGE=1 bash setup-linux.sh
 ./qook-llm-host
 ~~~
 
-- LARGE=1은 4B, CODER=1은 Coder 7B를 추가합니다. 둘 다 생략하면 0.6B만 받습니다. 기존 모델은 그대로 둡니다.
-- GPU=1 LARGE=1 CODER=1 bash setup-linux.sh 로 Vulkan 엔진을 추가합니다. GPU 드라이버와 Vulkan 로더가 필요합니다. 서버에서 그래픽 드라이버를 변경하기 전에 해당 환경 정책을 확인하세요. GPU=1은 설치 옵션이고 실행 시 자동 판별합니다.
+- LARGE=1은 Gemma 3 4B를 추가합니다. 생략하면 Gemma 3 1B만 받습니다. CODER=1 ALLOW_CHINESE=1은 Qwen2.5-Coder 7B를 추가합니다. PLAN_ONLY=1은 받을 목록만 보여 줍니다. 기존 모델은 그대로 둡니다.
+- GPU=1 LARGE=1 bash setup-linux.sh 로 Vulkan 엔진을 추가합니다. GPU 드라이버와 Vulkan 로더가 필요합니다. 서버에서 그래픽 드라이버를 변경하기 전에 해당 환경 정책을 확인하세요. GPU=1은 설치 옵션이고 실행 시 자동 판별합니다.
 - CPU 강제 실행은 QOOK_CPU_ONLY=1 ./qook-llm-host 입니다.
 - Windows에서 Linux용으로 다시 빌드할 때는 별도 PowerShell 창에서 다음을 실행합니다.
 
