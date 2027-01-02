@@ -21,3 +21,7 @@ jobs:
       - run: go test ./...
       - run: node agent-core-test.cjs
       - run: node i18n-test.cjs
+      # Screen regressions with a made-up engine. The browser is the runner's
+      # Chrome; playwright-core only drives it and is not part of the app.
+      - run: npm install --no-save --no-package-lock playwright-core@1.66.1
+      - run: node screen-test.cjs

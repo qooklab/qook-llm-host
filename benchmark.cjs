@@ -25,16 +25,18 @@ try{
 for(const Model of s.models){
  const device=await load({Model,Context:4096,Temperature:0})
  const r=await api('chat',[{role:'user',content:prompt}])
- let answer='',speed
+ let answer='',speed,complete=false
  for(const l of (await r.text()).split('\n'))if(l.startsWith('data:')&&!l.includes('[DONE]')){
  const x=JSON.parse(l.slice(5));answer+=x.choices?.[0]?.delta?.content||''
+ if(x.choices?.[0]?.finish_reason==='stop')complete=true
  if(x.timings)speed=x.timings.predicted_per_second
  }
  let a=[]
  try{a=JSON.parse(answer.slice(answer.indexOf('['),answer.lastIndexOf(']')+1))}catch{}
- const points=expected.filter((v,i)=>v===a[i]).length
+ // A reply that did not finish is not scored.
+ const points=complete?expected.filter((v,i)=>v===a[i]).length:null
  console.log(Model,points,speed,answer.slice(-110))
- rows.push({Model,device,points,speed,answer})
+ rows.push({Model,device,points,complete,speed,answer})
  fs.writeFileSync('benchmark-local.json',JSON.stringify({prompt,expected,rows},null,2))
 }
 }finally{await load(s.config)}

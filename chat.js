@@ -68,6 +68,8 @@ function buildChat(turns,text,english){
  // Follow-up questions need the picture again; only the latest one is sent.
  let pictured=false
  for(let i=turns.length-1;i>=0&&turns.length-i<=recentTurns&&!turns[i].cut;i--){
+  // An answer cut off by the output limit is sent only when asked for.
+  if(turns[i].partial&&!turns[i].keep)continue
   // The latest answer stays whole for "fix that code"; older ones are shortened.
   const answer=turns[i].answer,short=i===turns.length-1||answer.length<=1500?answer:answer.slice(0,1500)+' …'
   const images=pictured?undefined:turns[i].images;pictured||=!!images
@@ -202,6 +204,7 @@ function renderAnswer(parent,t){
  if(t.used)parent.append(fold(say('사용한 도구 ','Tools used ')+t.used.length,t.used.join('\n\n')))
  markdown(parent,t.answer)
  parent.append(metaLine(t.info))
+ if(t.partial)parent.append(node('small',say('출력 한도에서 잘린 답변 · 다음 질문에 자동으로 보내지 않음','Cut off at the output limit · not sent with the next question'),'meta'))
  const row=node('div','','acts'),copy=node('button','복사'),read=node('button','답변 읽기 / 정지','read')
  copy.onclick=async()=>{
   try{await navigator.clipboard.writeText(t.answer);copy.textContent=say('복사됨','Copied');setTimeout(()=>copy.textContent=say('복사','Copy'),1400)}
@@ -209,6 +212,12 @@ function renderAnswer(parent,t){
   catch{const range=document.createRange();range.selectNodeContents(parent);getSelection().removeAllRanges();getSelection().addRange(range);copy.textContent='Ctrl+C'}
  }
  read.onclick=()=>speak(t.answer);row.append(copy,read);parent.append(row)
+ if(t.partial){
+  const keep=node('button','')
+  const label=()=>keep.textContent=t.keep?say('다음 질문에서 빼기','Leave out of the next question'):say('다음 질문에 포함','Send with the next question')
+  keep.onclick=async()=>{t.keep=!t.keep;label();await persist()}
+  label();row.append(keep)
+ }
 }
 // Time and speed stay in sight; the model, device and token counts open on click.
 function metaLine(info){
@@ -234,6 +243,40 @@ $('file').onchange=async e=>{
   note(tokens(s)>data.config.Context*.6?say('파일이 문맥에 비해 큽니다. 실패하면 설정의 내 문서에 추가하세요.','The file is large for the context. If sending fails, add it under My documents.'):'입력창에 파일을 넣었습니다. 비밀 값은 지우고 보내세요. 저장을 켜면 소스도 기록됩니다.');$('q').focus()
  }catch{note('UTF-8 텍스트 파일만 지원합니다.')}
 }
+// Sends the same question again; a failed regeneration regenerates again.
+function retry(previous,text){
+ if(active||$('send').disabled)return
+ if(previous&&turns.at(-1)===previous){redo=turns.pop();redraw();images=[...previous.images||[]];text=previous.question}
+ $('q').value=text;form.requestSubmit()
+}
+const actButton=(text,fn)=>{const b=node('button',text);b.type='button';b.onclick=fn;return b}
+// Why "documents only" stopped before calling the model, and what can be done.
+function gate(why,previous,text){
+ const card=node('div','','msg gate card'),row=node('div','','row')
+ card.append(node('strong',{empty:say('색인한 문서가 없습니다.','No document is indexed.'),nomatch:say('질문과 일치하는 내용이 없습니다.','Nothing in your documents matches.'),error:say('문서 색인을 읽지 못했습니다.','The document index could not be read.'),room:say('찾은 자료를 담을 문맥이 부족합니다. 설정에서 문맥 길이를 늘리세요.','The context is too small for what was found. Raise the context length in Settings.')}[why]),
+  node('small',say('문서만 모드라서 모델에 보내지 않았습니다.','Documents only: nothing was sent to the model.')))
+ row.append(actButton(say('다시 검색','Search again'),()=>retry(previous,text)))
+ if(why!=='error')row.append(actButton(why==='room'?say('설정 열기','Open settings'):say('문서 추가','Add documents'),()=>{
+  const target=$(why==='room'?'ctx':'docList')
+  tabs[[...document.querySelectorAll('section')].indexOf(target.closest('section'))].click()
+  const group=target.closest('[data-group]');if(group)document.querySelector('[data-tab="'+group.dataset.group+'"]').click()
+  target.scrollIntoView({block:'center'})
+ }))
+ row.append(actButton(say('일반 답변으로 전환','Switch to a general answer'),()=>{flip('strict',false);retry(previous,text)}))
+ card.append(row);follow($('chat'),()=>$('chat').append(card))
+}
+// A reply without its end stays on screen to copy, outside the history.
+function unfinished(mine,answer,written,why,previous,text){
+ mine.classList.add('gate');answer.classList.add('gate')
+ answer.replaceChildren();markdown(answer,written)
+ answer.append(node('small',say('미완료 · 대화 기록에 넣지 않음 · ','Incomplete · not kept in the conversation · ')+why,'meta'))
+ const row=node('div','','acts'),copy=actButton(say('복사','Copy'),async()=>{
+  try{await navigator.clipboard.writeText(written);copy.textContent=say('복사됨','Copied')}
+  catch{const range=document.createRange();range.selectNodeContents(answer);getSelection().removeAllRanges();getSelection().addRange(range);copy.textContent='Ctrl+C'}
+ })
+ row.append(copy,actButton(say('다시 시도','Try again'),()=>retry(previous,text)));answer.append(row)
+ $('chat').append(mine,answer);scrollDown()
+}
 // A turn being regenerated, put back if the new reply fails.
 let redo=null
 form.onsubmit=async e=>{
@@ -245,7 +288,7 @@ form.onsubmit=async e=>{
  const attached=[...images]
  cue('send');active=new AbortController();$('send').textContent='중지'
  for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','topic','q'])$(id).disabled=true
- $('chat').querySelectorAll('.turnActions').forEach(x=>x.remove())
+ $('chat').querySelectorAll('.turnActions,.gate').forEach(x=>x.remove())
  $('intro').hidden=true;$('q').value='';note('')
  const mine=bubble(text,'mine'),answer=bubble('생성 중…')
  thumbs(mine,attached)
@@ -255,16 +298,18 @@ form.onsubmit=async e=>{
   const sources=await prepare(messages,text)
   const earlier=pref('recall')==='on'?earlierAsks(turns,recentTurns,300):''
   if(earlier){const last=messages.at(-1);last.content=(english?'[Earlier in this chat I said the following; use it if the question needs it]':'[이 대화 앞부분에서 내가 한 말. 질문에 필요하면 이 내용으로 답하세요]')+'\n'+earlier+'\n\n'+last.content}
+  if(documentsOnly()&&sources.missing)throw Object.assign(Error(),{name:'NoEvidence',why:sources.missing})
   images=[];showImages()
   const res=await converse(messages,active.signal,answer)
   out=res.content
+  if(res.cut)throw Error(say('답변이 예기치 않게 끊겼습니다.','The reply ended unexpectedly.'))
   if(!out.trim())throw Error('답변이 비었습니다. 다시 시도하세요.')
   const used=(messages.length-1)/2-res.dropped,usage=res.usage
   const info=[source,((performance.now()-started)/1000).toFixed(2)+'초',res.speed&&res.speed.toFixed(1)+' tok/s',
    usage?'입력 '+usage.prompt_tokens+' · 출력 '+usage.completion_tokens+' · 합계 '+usage.total_tokens+' 토큰':'토큰 미보고',
-   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',earlier?say('앞에서 한 말 함께 보냄','Sent earlier questions'):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
+   history?(used>0?'이전 대화 '+used+'개 참고':'이전 대화 참고 안 함'):'',sources.length?say('문서 ','Docs ')+sources.join(', '):'',sources.missing?say('문서 근거 없음','No matching documents'):'',earlier?say('앞에서 한 말 함께 보냄','Sent earlier questions'):'',res.limit?'출력 한도 도달':''].filter(Boolean).join(' · ')
   const context=usage?contextParts(messages,res,sources):undefined
-  const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,passages:sources.passages,images:attached.length?attached:undefined}
+  const t={question:text,answer:out,info,usage,context,think:res.think||undefined,used:res.used.length?res.used:undefined,passages:sources.passages,images:attached.length?attached:undefined,partial:res.limit||undefined}
   cue("arrive");turns.push(t);follow($('chat'),()=>{renderAnswer(answer,t);turnActions()});metrics()
   if(lastQuestion!==text)$('results').replaceChildren()
   lastQuestion=text;$('compare').hidden=false
@@ -273,11 +318,16 @@ form.onsubmit=async e=>{
   await persist()
  }catch(err){
   images=attached;showImages()
+  const written=out||answer.partial||''
   if(previous){turns.push(previous);redraw();metrics()}
-  else if(!out){answer.remove();mine.remove();$('q').value=text;$('intro').hidden=turns.length>0}
-  else answer.textContent=out+'\n[미완료 · 기록 제외]'
-  if(err.name!=='AbortError')cue('error')
-  note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
+  else{$('q').value=text;if(!written||err.name==='NoEvidence'){answer.remove();mine.remove();$('intro').hidden=turns.length>0}}
+  if(err.name==='NoEvidence'){answer.remove();mine.remove();$('intro').hidden=true;gate(err.why,previous,text)}
+  else{
+   const why=err.name==='AbortError'?say('사용자가 중지했습니다.','You stopped it.'):err.message
+   if(written)unfinished(mine,answer,written,why,previous,text)
+   if(err.name!=='AbortError')cue('error')
+   note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
+  }
  }finally{
   active=null;$('send').textContent='보내기 ↑'
   syncTopic()
@@ -297,7 +347,7 @@ function redraw(){
 // a copy of the conversation from that point, so nothing is lost.
 function turnActions(){
  $('chat').querySelectorAll('.turnActions').forEach(x=>x.remove())
- const answers=[...$('chat').querySelectorAll('.msg:not(.mine):not(.cut)')]
+ const answers=[...$('chat').querySelectorAll('.msg:not(.mine):not(.cut):not(.gate)')]
  turns.forEach((t,i)=>{
   if(!answers[i])return
   const row=node('span','','turnActions'),last=i===turns.length-1

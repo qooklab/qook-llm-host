@@ -13,6 +13,8 @@ Windows/Linux에서 로컬 GGUF 모델을 실행하는 개인 학습 프로젝�
     go vet ./... && go test ./...
     node agent-core-test.cjs
     node i18n-test.cjs
+    node screen-test.cjs
+`screen-test.cjs`는 모델 없이 가짜 응답으로 화면 동작(설정 저장, 문서만 모드, 미완료 답변)을 확인합니다(Chrome, playwright-core, go 필요. go가 PATH에 없으면 `GO`).
 브라우저 회귀는 `web-test.cjs`입니다(실행 중인 서버 필요, `QOOK_URL`).
 
 ## 규칙
