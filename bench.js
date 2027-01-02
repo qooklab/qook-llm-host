@@ -24,9 +24,9 @@ function choices(){
   return label
  }))
 }
-// The newest result of each model; the saved file keeps the earlier ones.
+// The newest result of each model, or every kept one when asked.
 function table(){
- const latest=[...new Map(results.map(r=>[r.model,r])).values()].sort((a,b)=>(b.outputPerSecond||0)-(a.outputPerSecond||0))
+ const latest=$('benchAll').checked?[...results].reverse():[...new Map(results.map(r=>[r.model,r])).values()].sort((a,b)=>(b.outputPerSecond||0)-(a.outputPerSecond||0))
  $('benchExport').hidden=!results.length
  if(!latest.length)return $('benchTable').replaceChildren()
  const head=[say('모델','Model'),say('생성 tok/s','Output tok/s'),say('입력 tok/s','Prompt tok/s'),say('첫 토큰 ms','First token ms'),say('불러오기 초','Load s'),say('장치 VRAM MiB','Device VRAM MiB'),say('조건','Conditions')]
@@ -68,6 +68,7 @@ function save(name,type,text){
 const cell=v=>'"'+String(v??'').replaceAll('"','""')+'"'
 $('benchCSV').onclick=()=>save('qook-benchmarks.csv','text/csv',[columns.join(','),...results.map(r=>columns.map(c=>cell(r[c])).join(','))].join('\r\n'))
 $('benchJSON').onclick=()=>save('qook-benchmarks.json','application/json',JSON.stringify(results,null,1))
+$('benchAll').onchange=table
 $('benchBox').ontoggle=()=>{if($('benchBox').open)refresh().catch(e=>benchSay(e.message))}
 $('lang').addEventListener('click',()=>{if($('benchBox').open)refresh().catch(()=>{})})
 })()

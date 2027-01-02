@@ -55,6 +55,7 @@ type benchResult struct {
 
 var bench struct {
 	sync.Mutex
+	kind   string // speed or eval
 	step   string
 	done   int
 	total  int
@@ -93,6 +94,7 @@ type benchSample struct {
 	promptSpeed  float64
 	outputTokens int
 	outputSpeed  float64
+	text, finish string
 }
 
 // sampler reads one streamed answer and the timings the engine adds to it.
@@ -112,6 +114,7 @@ func (s *sampler) line(text string) {
 				Content   string `json:"content"`
 				Reasoning string `json:"reasoning_content"`
 			} `json:"delta"`
+			Finish string `json:"finish_reason"`
 		} `json:"choices"`
 		Timings *struct {
 			PromptN     int     `json:"prompt_n"`
@@ -125,6 +128,12 @@ func (s *sampler) line(text string) {
 	}
 	if s.first == 0 && len(chunk.Choices) > 0 && chunk.Choices[0].Delta.Content+chunk.Choices[0].Delta.Reasoning != "" {
 		s.first = float64(time.Since(s.since).Microseconds()) / 1000
+	}
+	if len(chunk.Choices) > 0 {
+		s.text += chunk.Choices[0].Delta.Content
+		if f := chunk.Choices[0].Finish; f != "" {
+			s.finish = f
+		}
 	}
 	if t := chunk.Timings; t != nil {
 		s.promptTokens, s.promptSpeed, s.outputTokens, s.outputSpeed = t.PromptN, t.PromptSpeed, t.OutputN, t.OutputSpeed
@@ -148,12 +157,16 @@ func readSample(stream io.Reader, since time.Time) (benchSample, error) {
 }
 
 func askOnce(ctx context.Context, tokens int) (benchSample, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-	b, _ := json.Marshal(map[string]any{
+	return askEngine(ctx, map[string]any{
 		"messages": []map[string]string{{"role": "user", "content": benchPrompt}}, "stream": true,
 		"max_tokens": tokens, "temperature": 0, "cache_prompt": false, "ignore_eos": true,
 	})
+}
+
+func askEngine(ctx context.Context, body map[string]any) (benchSample, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	b, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, "POST", endpoint+"/v1/chat/completions", bytes.NewReader(b))
 	if err != nil {
 		return benchSample{}, err
@@ -226,25 +239,80 @@ func measure(ctx context.Context, name string, c Config) benchResult {
 	}
 	sum := summarize(samples)
 	sum.Model, sum.When, sum.Context, sum.Device, sum.LoadSeconds = r.Model, r.When, r.Context, r.Device, r.LoadSeconds
-	if strings.HasPrefix(r.Device, "GPU") {
-		// The reading is taken every 1.5 seconds, so wait for one from now.
-		select {
-		case <-ctx.Done():
-		case <-time.After(2 * time.Second):
-		}
-		if g := gpuReading.Load(); g != nil {
-			sum.VRAMMiB = g.Used
-		}
-	}
+	sum.VRAMMiB = deviceVRAM(ctx, r.Device)
 	return sum
 }
 
-func startBench(names []string) error {
+// deviceVRAM is the whole device's use, read after the work that filled it.
+func deviceVRAM(ctx context.Context, device string) int {
+	if !strings.HasPrefix(device, "GPU") {
+		return 0
+	}
+	// The reading is taken every 1.5 seconds, so wait for one from now.
+	select {
+	case <-ctx.Done():
+	case <-time.After(2 * time.Second):
+	}
+	if g := gpuReading.Load(); g != nil {
+		return g.Used
+	}
+	return 0
+}
+
+// ownEngine runs work that loads models itself and puts back what was there,
+// whether it finishes, fails or is cancelled.
+func ownEngine(kind, step string, total int, work func(context.Context)) error {
 	lock.Lock()
 	defer lock.Unlock()
 	if state == "로딩" || state == "생성 중" || state == measuringState {
 		return errors.New("지금은 측정할 수 없습니다. 하던 작업이 끝난 뒤 다시 누르세요")
 	}
+	before, beforeState := cfg, state
+	ctx, cancel := context.WithCancel(context.Background())
+	bench.Lock()
+	bench.kind, bench.step, bench.done, bench.total, bench.cancel = kind, step, 0, total, cancel
+	bench.Unlock()
+	state = measuringState
+	measuring.Store(true)
+	event("측정 시작")
+	go func() {
+		defer cancel()
+		work(ctx)
+		measuring.Store(false)
+		stop()
+		// The model that was there before comes back.
+		actual := ""
+		if beforeState == "준비" {
+			actual = restart(before)
+		}
+		lock.Lock()
+		defer lock.Unlock()
+		switch {
+		case beforeState != "준비":
+			state = beforeState
+		case actual == "":
+			state = "오류"
+			event("측정 뒤 모델을 다시 불러오지 못함")
+		default:
+			state, device, lastUsed = "준비", actual, time.Now()
+		}
+		bench.Lock()
+		bench.step, bench.cancel = "", nil
+		bench.Unlock()
+		event("측정 끝")
+	}()
+	return nil
+}
+
+var restart = start
+
+func benchProgress(done int) {
+	bench.Lock()
+	defer bench.Unlock()
+	bench.done = done
+}
+
+func startBench(names []string) error {
 	installed := models()
 	chosen := []string{}
 	for _, n := range names {
@@ -255,16 +323,10 @@ func startBench(names []string) error {
 	if len(chosen) == 0 {
 		return errors.New("측정할 모델을 고르세요")
 	}
-	before, beforeState := cfg, state
-	ctx, cancel := context.WithCancel(context.Background())
-	bench.Lock()
-	bench.step, bench.done, bench.total, bench.cancel = chosen[0], 0, len(chosen), cancel
-	bench.Unlock()
-	state = measuringState
-	measuring.Store(true)
-	event("속도 측정 시작")
-	go func() {
-		defer cancel()
+	lock.Lock()
+	before := cfg
+	lock.Unlock()
+	return ownEngine("speed", chosen[0], len(chosen), func(ctx context.Context) {
 		for i, name := range chosen {
 			if ctx.Err() != nil {
 				break
@@ -285,30 +347,14 @@ func startBench(names []string) error {
 			event("측정 · " + name)
 			lock.Unlock()
 		}
-		measuring.Store(false)
-		stop()
-		// The model that was there before comes back.
-		actual := ""
-		if beforeState == "준비" {
-			actual = start(before)
-		}
-		lock.Lock()
-		defer lock.Unlock()
-		switch {
-		case beforeState != "준비":
-			state = beforeState
-		case actual == "":
-			state = "오류"
-			event("측정 뒤 모델을 다시 불러오지 못함")
-		default:
-			state, device, lastUsed = "준비", actual, time.Now()
-		}
-		bench.Lock()
-		bench.step, bench.cancel = "", nil
-		bench.Unlock()
-		event("속도 측정 끝")
-	}()
-	return nil
+	})
+}
+
+// benchStatus reports progress to the screen that started this kind of work.
+func benchStatus(kind string) map[string]any {
+	bench.Lock()
+	defer bench.Unlock()
+	return map[string]any{"running": bench.step != "" && bench.kind == kind, "step": bench.step, "done": bench.done, "total": bench.total}
 }
 
 func cancelBench() {
@@ -346,9 +392,8 @@ func benchAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	bench.Lock()
-	v := map[string]any{"running": bench.step != "", "step": bench.step, "done": bench.done, "total": bench.total, "runs": benchRuns, "tokens": benchTokens}
-	bench.Unlock()
+	v := benchStatus("speed")
+	v["runs"], v["tokens"] = benchRuns, benchTokens
 	v["results"] = benchHistory()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)

@@ -23,7 +23,7 @@ async function draw(){
  let trimmed=0
  const room=limit-32-Math.min(2048,limit/4)
  for(let m=sent.messages;total(m)>room&&m.length>2;m=m.slice(2))trimmed++
- box.firstElementChild.textContent=[say('전송 전 예상','Before sending, estimated'),isRemote?say('원격 접속','Remote'):say('이 PC','This PC'),
+ box.firstElementChild.textContent=[say('전송 전 예상','Before sending, estimated'),isRemote?say('원격 접속','Remote'):data.hostName||say('이 PC','This PC'),
   model?catalog.find(m=>m.pattern.test(model))?.name||model:say('모델 미확인','model unknown'),
   pref('docs')==='on'&&say('문서 ','Documents ')+places+say('곳',''),
   history&&say('이전 대화 '+history+'개',history+' earlier turns'),left&&say('제외 '+left+'개',left+' left out'),

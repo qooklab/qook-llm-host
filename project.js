@@ -110,7 +110,7 @@ const maxTasks=30
 let taskDb
 function taskStore(mode,fn){
  const done=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
- taskDb||=(()=>{const r=indexedDB.open('qook-agent',1);r.onupgradeneeded=()=>r.result.createObjectStore('tasks',{keyPath:'id'});return done(r)})()
+ taskDb||=(()=>{const r=indexedDB.open(scoped('qook-agent'),1);r.onupgradeneeded=()=>r.result.createObjectStore('tasks',{keyPath:'id'});return done(r)})()
  return taskDb.then(db=>done(fn(db.transaction('tasks',mode).objectStore('tasks'))))
 }
 const allTasks=async()=>(await taskStore('readonly',s=>s.getAll())).sort((a,b)=>b.time-a.time)
@@ -179,6 +179,7 @@ async function listTasks(){
 }
 // Logs written by the previous version, one per folder in localStorage.
 async function adoptOldLogs(){
+ if(!ownsLegacy)return
  for(const key of Object.keys(localStorage).filter(k=>k.startsWith('qook-agent:'))){
   const old=JSON.parse(localStorage.getItem(key))
   if(old.entries?.length)await taskStore('readwrite',s=>s.put({id:crypto.randomUUID(),root:key.slice(11),time:Date.now(),title:taskTitle(old.entries),history:old.history||[],notes:old.notes||[],entries:old.entries}))
@@ -268,7 +269,7 @@ function showContext(messages){
 // Checking the result: the command runs when the model says it is done, and a
 // failure goes back to it. The first run of each task waits for a click, as the
 // terminal is not sandboxed.
-const verifyKey=()=>'qook-verify:'+session.root
+const verifyKey=()=>scoped('qook-verify:'+session.root)
 function loadVerify(){
  let v={}
  try{v=JSON.parse(localStorage.getItem(verifyKey()))||{}}catch{}
@@ -681,16 +682,16 @@ let folders=[],current=null
 const folderName=root=>root.split(/[\\/]/).filter(Boolean).at(-1)||root
 function rememberedFolders(){
  try{
-  const list=JSON.parse(localStorage.getItem('qook-folders'))
+  const list=JSON.parse(localStorage.getItem(scoped('qook-folders')))
   if(list)return list
-  const one=JSON.parse(localStorage.getItem('qook-resume'))
+  const one=JSON.parse(localStorage.getItem(scoped('qook-resume')))
   return one?[one]:[]
  }catch{return []}
 }
 function saveFolders(){
  try{
-  localStorage.setItem('qook-folders',JSON.stringify(folders.filter(f=>f.key).slice(-8).map(({root,key})=>({root,key}))))
-  localStorage.removeItem('qook-resume')
+  localStorage.setItem(scoped('qook-folders'),JSON.stringify(folders.filter(f=>f.key).slice(-8).map(({root,key})=>({root,key}))))
+  localStorage.removeItem(scoped('qook-resume'))
  }catch{}
 }
 function renderFolders(){

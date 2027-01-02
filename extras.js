@@ -3,7 +3,6 @@
 // are decided here; nothing leaves without a click.
 const say=(ko,en)=>english?en:ko
 const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('qook-'+k)||'';localStorage.setItem('qook-'+k,v)}catch{return ''}}
-const isRemote=document.documentElement.hasAttribute('data-remote')
 
 // One request to the model, streamed. Returns the text, the reasoning and any
 // tool the model asked for.
@@ -162,7 +161,7 @@ $('q').addEventListener('paste',e=>{for(const f of e.clipboardData.files)if(f.ty
 let docsDb
 function docStore(mode,fn){
  const done=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
- docsDb||=(()=>{const r=indexedDB.open('qook-docs',1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'name'});return done(r)})()
+ docsDb||=(()=>{const r=indexedDB.open(scoped('qook-docs'),1);r.onupgradeneeded=()=>r.result.createObjectStore('docs',{keyPath:'name'});return done(r)})()
  return docsDb.then(db=>done(fn(db.transaction('docs',mode).objectStore('docs'))))
 }
 // Each piece remembers the line it starts at, to say where an answer came from.

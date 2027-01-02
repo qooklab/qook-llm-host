@@ -60,6 +60,12 @@ var profilesScript string
 //go:embed sendplan.js
 var sendPlanScript string
 
+//go:embed host.js
+var hostScript string
+
+//go:embed experiment.js
+var experimentScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -302,6 +308,7 @@ func servePage(w http.ResponseWriter, token string, isRemote bool) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; font-src data:; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Content-Type", "text/html;charset=utf-8")
 	out := strings.Replace(page, "__TOKEN__", token, 1)
+	out = strings.Replace(out, "__HOST__", thisHost().ID, 1)
 	if isRemote {
 		out = strings.Replace(out, "<html", "<html data-remote", 1)
 	}
@@ -357,6 +364,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		benchAPI(w, r)
 		return
 	}
+	if r.URL.Path == "/api/eval" {
+		evalAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/hub" {
 		hubAPI(w, r)
 		return
@@ -401,7 +412,7 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/state" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "version": version, "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
+		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "version": version, "hostName": thisHost().Name, "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
 		return
 	}
 	if r.Method != "POST" {
@@ -586,7 +597,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+hostScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+experimentScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {

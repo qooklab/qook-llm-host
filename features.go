@@ -73,6 +73,7 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 			Search   *string
 			BraveKey *string
 			Idle     *int
+			HostName *string
 		}
 		if body.Decode(&q) != nil {
 			w.WriteHeader(400)
@@ -95,6 +96,10 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.LAN && f.LANCode == "" {
 			f.LANCode = pairingCode()
+		}
+		if q.HostName != nil && setHostName(*q.HostName) != nil {
+			w.WriteHeader(500)
+			return
 		}
 		if q.Search != nil {
 			f.SearchURL = strings.TrimSpace(*q.Search)

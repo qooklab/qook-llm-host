@@ -3,13 +3,13 @@ let db, thread=crypto.randomUUID(), records=[], turns=[], lastQuestion='', savin
 function request(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function openHistory(){
  try{
-  const r=indexedDB.open('qook-local',1)
+  const r=indexedDB.open(scoped('qook-local'),1)
   r.onupgradeneeded=()=>r.result.createObjectStore('threads',{keyPath:'id'})
   db=await request(r)
   saving=localStorage.getItem('save')!=='off'
   $('remember').checked=saving
   await listHistory()
-  const recent=localStorage.getItem('recent')
+  const recent=localStorage.getItem(scoped('recent'))
   if(saving&&recent&&records.some(x=>x.id===recent))restore(recent)
  }catch{saving=false;$('remember').checked=false;note('브라우저 저장소를 사용할 수 없습니다. 현재 창에서만 유지됩니다.')}
 }
@@ -46,7 +46,7 @@ async function persist(){
   // A rename is kept: read it in the same transaction that rewrites the record.
   const s=store('readwrite'),record={id:thread,time:Date.now(),turns},old=s.get(thread)
   await new Promise((ok,no)=>{old.onsuccess=()=>{s.put({...record,name:old.result?.name})};s.transaction.oncomplete=ok;s.transaction.onabort=no})
-  localStorage.setItem('recent',thread);await listHistory()
+  localStorage.setItem(scoped('recent'),thread);await listHistory()
  }catch{note('저장 공간 부족 또는 브라우저 제한으로 대화를 저장하지 못했습니다.')}
 }
 const chatName=x=>x.name||x.turns[0].question
@@ -141,13 +141,13 @@ function blank(){
  turns=[];thread=crypto.randomUUID();skip=newSkip()
  $('threads').value='';historyList();$('chat').querySelectorAll('.msg').forEach(x=>x.remove())
  $('intro').hidden=false;$('q').value='';metrics();note('');syncTopic()
- try{localStorage.removeItem('recent')}catch{}
+ try{localStorage.removeItem(scoped('recent'))}catch{}
 }
 function restore(id){
  const record=records.find(x=>x.id===id);if(!record||active)return
  blank();thread=id;turns=record.turns;$('threads').value=id;historyList();$('intro').hidden=true
  redraw();syncTopic()
- if(saving)localStorage.setItem('recent',thread)
+ if(saving)localStorage.setItem(scoped('recent'),thread)
  metrics();tabs[0].click();scrollDown()
 }
 $('threads').onchange=e=>{if(e.target.value)restore(e.target.value);else blank()}
@@ -160,7 +160,7 @@ $('remember').onchange=async e=>{
  saving=e.target.checked
  try{localStorage.setItem('save',saving?'on':'off')}catch{}
  if(saving)await persist()
- else{try{localStorage.removeItem('recent')}catch{};note('자동 저장을 껐습니다. 이미 저장된 대화는 별도로 삭제하세요.')}
+ else{try{localStorage.removeItem(scoped('recent'))}catch{};note('자동 저장을 껐습니다. 이미 저장된 대화는 별도로 삭제하세요.')}
 }
 function node(tag,text,cls){
  const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=text;return el
@@ -426,7 +426,7 @@ function renderLibrary(d,busy){
    const format=file.match(/q[0-9](?:_[a-z0-9_]+)?(?=[.])/i)?.[0]?.toUpperCase()
    if(format)marker.append(node('small',format))
    const tested=['Qwen3-4B-Q4_K_M.gguf','qwen2.5-coder-7b-instruct-q4_k_m.gguf','Qwen3-0.6B-Q8_0.gguf'].includes(file)
-   if(tested&&m.proof)job.append(node('small',m.proof))
+   if(tested&&m.proof)job.append(node('small',say('기준 PC 과거 기록: ','Past record on the reference PC: ')+m.proof))
   }else{
    const a=node('a','배포 페이지 ↗');a.href='https://huggingface.co/'+m.link;a.target='_blank';a.rel='noopener noreferrer';marker.append(a)
   }

@@ -43,5 +43,7 @@ $('updateCheck').onclick=async()=>{
   if(u.newer){const a=node('a',say('배포 페이지 ↗','Releases ↗'));a.href=u.url;a.target='_blank';a.rel='noopener noreferrer';$('settingsNote').append(a)}
  }catch(e){backupSay(e.message)}
 }
+$('hostName').onchange=async e=>{try{await features({HostName:e.target.value});await sync()}catch(x){backupSay(x.message)}}
+setTimeout(function named(){if(data)$('hostName').value=data.hostName||'';else setTimeout(named,500)},500)
 setTimeout(function shown(){if(data?.version)$('appVersion').textContent=data.version;else setTimeout(shown,500)},500)
 })()

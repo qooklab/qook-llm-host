@@ -295,6 +295,47 @@ async function run(origin,pairing){
   await p.locator('#agentLog, #pastLog').getByText('답변 끝').first().waitFor()
  })
 
+ // Records belong to the host they were made on.
+ await test('earlier records are taken over only when the user says so',async p=>{
+  await p.evaluate(async()=>{
+   const done=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})
+   const r=indexedDB.open('qook-local',1);r.onupgradeneeded=()=>r.result.createObjectStore('threads',{keyPath:'id'})
+   const db=await done(r),tx=db.transaction('threads','readwrite')
+   tx.objectStore('threads').put({id:'old',time:1,turns:[{question:'예전 질문',answer:'예전 답',info:''}]})
+   await new Promise(ok=>tx.oncomplete=ok);db.close()
+  })
+  await p.reload();await p.locator('#legacy').waitFor({state:'visible'})
+  assert.equal(await p.locator('#items').getByText('예전 질문').count(),0,'shown before the choice')
+  await p.locator('#legacyYes').click()
+  await p.locator('#items').getByText('예전 질문').waitFor()
+  assert.equal(await p.locator('#legacy').isVisible(),false)
+  // Another host at the same address sees none of it.
+  await p.evaluate(()=>localStorage.setItem('qook-legacy-owner','0000000000000000'))
+  await p.reload();await p.waitForFunction(()=>data?.state==='준비'&&db)
+  assert.equal(await p.locator('#items').getByText('예전 질문').count(),0)
+  assert.equal(await p.evaluate(()=>db.name===('qook-local@'+hostId)),true)
+ })
+
+ // Quality records are compared side by side and never ranked.
+ await test('a question set is saved and two records are compared',async p=>{
+  await p.getByRole('button',{name:'실험',exact:true}).click();await p.locator('#evalBox > summary').click()
+  await p.fill('#evalName','기본');await p.fill('#evalItems','17*23 => 391\n수도는? => 서울\n느낌은? \n인사 => ~안녕')
+  await p.locator('#evalSave').click()
+  await p.locator('#evalSet option[value="기본"]').waitFor({state:'attached'})
+  await p.selectOption('#evalSet','');await p.selectOption('#evalSet','기본')
+  assert.equal(await p.locator('#evalItems').inputValue(),'17*23 => 391\n수도는? => 서울\n느낌은?\n인사 => ~안녕')
+  const record=(id,context,verdict)=>({id,when:'2027-01-02 10:00',host:'aaaaaaaaaaaaaaaa',hostName:'다른 PC',model:'m-Q4_K_M.gguf',quant:'Q4_K_M',context,temperature:0,runs:1,setName:'기본',setVersion:'abc',items:[{question:'17*23',expected:'391',kind:'number'}],answers:[{item:0,run:0,text:verdict==='wrong'?'400 <b>x</b>':'391',verdict,format:true}],outputPerSecond:10})
+  await p.locator('#evalImport').setInputFiles({name:'r.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({kind:'qook-experiments',results:[record('one',4096,'correct'),record('two',8192,'wrong')]}))})
+  await p.locator('.evalRecord').nth(1).waitFor()
+  assert.equal(await p.locator('.evalRecord [data-act="again"]').first().isDisabled(),true,'an imported record could be run')
+  await p.locator('.evalRecord input').nth(0).check();await p.locator('.evalRecord input').nth(1).check()
+  const out=p.locator('#evalCompare')
+  await out.getByText('다른 조건 1개').waitFor()
+  await out.locator('summary').getByText('오답 원문').click()
+  assert.match(await out.innerText(),/400 <b>x<\/b>/)
+  assert.doesNotMatch(await out.innerText(),/순위|1위/)
+ })
+
  await browser.close()
  assert.deepEqual(errors,[])
  for(const f of failures)console.log('FAIL '+f)
