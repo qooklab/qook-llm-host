@@ -164,3 +164,5 @@ Windows에서는 채팅 옆 Code Agent → Windows 폴더 선택을 누르세요
 - Linux: `bash update-linux.sh <zip 경로>` (unzip 필요)
 
 해시가 다르거나 새 프로그램이 실행되지 않으면 아무것도 바꾸지 않습니다. 이전 파일은 `.update/previous`에 남고, `models`, `runtime`, `config`는 건드리지 않습니다.
+
+되돌리기: QOOK을 종료한 뒤 `.update/previous` 안의 파일을 설치 폴더에 덮어씁니다. Windows는 `Copy-Item .update\previous\* . -Force`, Linux는 `cp -a .update/previous/. .`입니다.

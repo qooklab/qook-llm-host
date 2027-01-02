@@ -2,7 +2,20 @@
 
 Windows와 Ubuntu x86-64에서 로컬 GGUF 모델을 실행하는 개인 스터디 프로젝트입니다. Go 표준 라이브러리로 웹 화면과 llama.cpp 프로세스를 관리합니다. [설계서](qook-design.html)는 브라우저로 직접 열 수 있습니다.
 
-## v0.11 · LOCAL HOSTED
+## 검증 현황 (0.27.0, 2027-01-02)
+
+버전은 `VERSION` 파일이 기준입니다. 공개 Release는 아직 없습니다.
+
+| 환경 | 새 설치 | 첫 답변 | 업데이트·되돌리기 |
+|---|---|---|---|
+| Windows 11 · RTX 4060 Ti | 확인 (엔진 압축 파일과 모델이 이미 있는 상태) | 확인 | 확인 (0.26.0 ↔ 0.27.0) |
+| Windows · GPU 없음 | 미검증 | 미검증 | 미검증 |
+| Ubuntu (WSL) · CPU | 미검증 (설치 계획 출력까지만) | 미검증 | 확인 (`unzip`은 시험용 대체 프로그램) |
+| Ubuntu · GPU | 미검증 | 미검증 | 미검증 |
+
+파일을 처음부터 내려받는 설치는 이번에 시험하지 않았습니다.
+
+## 화면과 측정 기준
 
 [한국어 설치 가이드](INSTALL.ko.md) · [English installation guide](INSTALL.en.md) · [측정 원본](benchmark.json)
 

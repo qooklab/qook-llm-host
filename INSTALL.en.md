@@ -159,3 +159,5 @@ Update: quit QOOK, keep the new zip and `SHA256SUMS` in one folder, and run from
 - Linux: `bash update-linux.sh <zip path>` (needs unzip)
 
 Nothing changes if the hash differs or the new program does not start. Previous files stay in `.update/previous`; `models`, `runtime` and `config` are not touched.
+
+To roll back, quit QOOK and copy the files in `.update/previous` over the install folder: `Copy-Item .update\previous\* . -Force` on Windows, `cp -a .update/previous/. .` on Linux.

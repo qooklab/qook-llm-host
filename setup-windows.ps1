@@ -10,6 +10,17 @@ if ($Coder -and !$AllowChinese) { throw 'The coding model (Qwen2.5-Coder, Alibab
 $chinese='(?i)qwen|deepseek'
 $plan=New-Object System.Collections.ArrayList
 function Add-Asset($Url,$File,$Sha,$Size) { [void]$plan.Add([pscustomobject]@{Url=$Url;File=$File;Sha=$Sha;Size=[long]$Size}) }
+# A file that is already here is only checked. A download takes its name only
+# after its hash matches.
+function Get-VerifiedAsset($Url,$File,$Sha) {
+    if (Test-Path -LiteralPath $File) {
+        if ((Get-FileHash -LiteralPath $File).Hash -ne $Sha) { throw "Hash mismatch: $File" }
+        return
+    }
+    curl.exe -fL --retry 3 $Url -o "$File.part"
+    if ($LASTEXITCODE -or (Get-FileHash -LiteralPath "$File.part").Hash -ne $Sha) { throw "Download failed: $File" }
+    Move-Item -LiteralPath "$File.part" -Destination $File
+}
 $base='https://github.com/ggml-org/llama.cpp/releases/download/b13863'
 Add-Asset "$base/llama-b13863-bin-win-cpu-x64.zip" .tools/llama.zip bc2450096f2ea7d178f7479a00edc008176bb3a6db47b46e03404c02e36a0f78 27841785
 if (!$CpuOnly) {
