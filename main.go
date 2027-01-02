@@ -66,6 +66,9 @@ var hostScript string
 //go:embed experiment.js
 var experimentScript string
 
+//go:embed link.js
+var linkScript string
+
 //go:embed quit.js
 var quitScript string
 
@@ -368,6 +371,10 @@ func api(w http.ResponseWriter, r *http.Request) {
 		evalAPI(w, r)
 		return
 	}
+	if r.URL.Path == "/api/link" {
+		linkAPI(w, r)
+		return
+	}
 	if r.URL.Path == "/api/hub" {
 		hubAPI(w, r)
 		return
@@ -412,15 +419,28 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/state" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "version": version, "hostName": thisHost().Name, "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
+		json.NewEncoder(w).Encode(map[string]any{"state": state, "device": device, "ram": ramMiB(), "gpu": gpuReading.Load(), "voice": voiceReady(), "version": version, "queue": queuedIDs(), "hostName": thisHost().Name, "config": cfg, "models": models(), "logs": logs, "vision": projectorFor(cfg.Model) != ""})
 		return
 	}
 	if r.Method != "POST" {
 		w.WriteHeader(404)
 		return
 	}
-	if r.URL.Path == "/api/chat" && len(msgs) > 0 {
-		wake(r.Context())
+	if r.URL.Path == "/api/chat" {
+		since := time.Now()
+		if len(msgs) > 0 {
+			wake(r.Context())
+		}
+		if why := busyReason(); why != "" {
+			if id := r.URL.Query().Get("wait"); id != "" && len(id) <= 64 && why != "no_model" {
+				why = waitTurn(r.Context(), id)
+			}
+			if why != "" {
+				note(sender(r), "chat", why, since)
+				refuse(w, 409, why)
+				return
+			}
+		}
 	}
 	// Quitting is allowed while measuring; it ends the measurement.
 	if state == "로딩" || state == "생성 중" || (state == measuringState && r.URL.Path != "/api/shutdown") {
@@ -480,6 +500,11 @@ func engineAPI(w http.ResponseWriter, r *http.Request) {
 			lock.Lock()
 			state, lastUsed = "준비", time.Now()
 			event(fmt.Sprintf("%s · %.2fs", result, time.Since(now).Seconds()))
+			outcome := "failed"
+			if result == "생성 완료" {
+				outcome = "ok"
+			}
+			note(sender(r), "chat", outcome, now)
 		}()
 		// Code requests use the remaining context and stay close to deterministic.
 		maxOutput, temperature := 2048, cfg.Temperature
@@ -597,7 +622,7 @@ func main() {
 		fmt.Println("QOOK 종료 요청 완료")
 		return
 	}
-	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+hostScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+experimentScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
+	page = strings.Replace(page, "/*CHAT_SCRIPT*/", languageScript+"\n"+hostScript+"\n"+chatScript+"\n"+agentScript+"\n"+agentCoreScript+"\n"+projectScript+"\n"+extrasScript+"\n"+hubScript+"\n"+benchScript+"\n"+experimentScript+"\n"+linkScript+"\n"+perfScript+"\n"+settingsScript+"\n"+profilesScript+"\n"+sendPlanScript+"\n"+quitScript+"\n"+effectsScript, 1)
 	var startup *workspace
 	if len(os.Args) > 1 && os.Args[1] == "--project" {
 		if len(os.Args) != 3 {

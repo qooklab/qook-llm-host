@@ -7,7 +7,7 @@ const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('qook-'+k)||
 // One request to the model, streamed. Returns the text, the reasoning and any
 // tool the model asked for.
 async function streamReply(messages,signal,show,plain){
- const query=plain?'':[pref('think')==='on'?'think=1':'',pref('tools')==='on'&&!isRemote&&!documentsOnly()?'tools=1':''].filter(Boolean).join('&')
+ const query=[waitId&&'wait='+waitId,...plain?[]:[pref('think')==='on'?'think=1':'',pref('tools')==='on'&&!isRemote&&!documentsOnly()?'tools=1':'']].filter(Boolean).join('&')
  const res=await api('chat'+(query?'?'+query:''),messages,signal)
  const r={content:'',think:'',calls:[],speed:0,usage:undefined,limit:false,dropped:Number(res.headers.get('X-Dropped-Pairs')),toolTokens:Number(res.headers.get('X-Tool-Tokens'))}
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -372,7 +372,7 @@ $('rules').oninput=()=>pref('rules',$('rules').value)
 // Switches that reach past this computer live on the server.
 function showFeatures(f){
  $('apiOn').checked=!!f.api
- $('apiInfo').textContent=f.api?'Base URL: '+f.apiBase+'\nAPI key: '+f.api:''
+ showKey(f.api)
  $('lanOn').checked=f.lan
  $('lanInfo').textContent=f.lanURL||''
  $('searchURL').value=f.search

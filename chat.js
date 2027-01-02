@@ -66,6 +66,18 @@ const recentTurns=4
 // What the user took out of the next question in the preview.
 const newSkip=()=>({turns:new Set(),passages:new Set(),rules:false,earlier:false,images:false})
 let skip=newSkip()
+// Set for the one send the user chose to wait in line for.
+let waitNext=false,waitId='',waitBubble=null
+function showWaiting(d){
+ const at=waitId&&waitBubble?(d.queue||[]).indexOf(waitId):-1
+ if(at>=0)waitBubble.textContent=say('순서를 기다리는 중 · '+(at+1)+'번째. 중지를 누르면 취소합니다.','Waiting · number '+(at+1)+' in line. Stop cancels.')
+}
+function busyGate(e,previous,text){
+ const card=node('div','','msg gate card'),row=node('div','','row')
+ card.append(node('strong',tr(e.message)),node('small',e.retryable?say('잠시 뒤에 다시 보낼 수 있습니다.','You can try again shortly.'):say('지금은 다시 보내도 같습니다.','Trying again will not help now.')))
+ if(e.retryable)row.append(actButton(say('순서 기다려 보내기','Wait in line'),()=>{waitNext=true;retry(previous,text)}),actButton(say('지금 다시 보내기','Send again'),()=>retry(previous,text)))
+ card.append(row);follow($('chat'),()=>$('chat').append(card))
+}
 // The message list for a question: used both to send it and to preview it.
 async function compose(question,left){
  const messages=buildChat(turns,question,english,left.turns),used=messages.used
@@ -302,10 +314,12 @@ form.onsubmit=async e=>{
  let messages,earlier
  const attached=[...images]
  cue('send');active=new AbortController();$('send').textContent='중지'
+ waitId=waitNext?crypto.randomUUID():'';waitNext=false
  for(const id of ['clear','threads','forget','load','save','exit','repeat','attach','topic','q'])$(id).disabled=true
  $('chat').querySelectorAll('.turnActions,.gate').forEach(x=>x.remove())
  $('intro').hidden=true;$('q').value='';note('')
  const mine=bubble(text,'mine'),answer=bubble('생성 중…')
+ waitBubble=answer
  thumbs(mine,attached)
  const started=performance.now()
  let out=''
@@ -336,6 +350,7 @@ form.onsubmit=async e=>{
   if(previous){turns.push(previous);redraw();metrics()}
   else{$('q').value=text;if(!written||err.name==='NoEvidence'){answer.remove();mine.remove();$('intro').hidden=turns.length>0}}
   if(err.name==='NoEvidence'){answer.remove();mine.remove();$('intro').hidden=true;gate(err.why,previous,text)}
+  else if(err.code&&!written){answer.remove();mine.remove();$('intro').hidden=true;busyGate(err,previous,text)}
   else{
    const why=err.name==='AbortError'?say('사용자가 중지했습니다.','You stopped it.'):err.message
    if(written)unfinished(mine,answer,written,why,previous,text)
@@ -343,6 +358,7 @@ form.onsubmit=async e=>{
    note(err.name==='AbortError'?'생성을 중지했습니다.':err.message)
   }
  }finally{
+  waitId='';waitBubble=null
   active=null;$('send').textContent='보내기 ↑'
   syncTopic()
   for(const id of ['threads','forget','repeat','attach','topic','q'])$(id).disabled=false

@@ -74,6 +74,7 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 			BraveKey *string
 			Idle     *int
 			HostName *string
+			Renew    bool
 		}
 		if body.Decode(&q) != nil {
 			w.WriteHeader(400)
@@ -86,6 +87,10 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 			} else if f.APIKey == "" {
 				f.APIKey = random()
 			}
+		}
+		// A new key stops every program that holds the old one.
+		if q.Renew && f.APIKey != "" {
+			f.APIKey = random()
 		}
 		if q.LAN != nil {
 			f.LAN = *q.LAN
@@ -153,17 +158,38 @@ func extraAPI(w http.ResponseWriter, r *http.Request) {
 // browser always sends Origin on such a request, so pages are refused.
 func openAPI(w http.ResponseWriter, r *http.Request) {
 	f := loadFeatures()
+	since, from := time.Now(), "api"
+	if r.Header.Get("X-Qook-Check") != "" {
+		from = "check"
+	}
+	kind := strings.TrimPrefix(r.URL.Path, "/v1/")
+	deny := func(status int, code string) {
+		note(from, kind, code, since)
+		refuse(w, status, code)
+	}
 	sent := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if f.APIKey == "" || r.Header.Get("Origin") != "" || subtle.ConstantTimeCompare([]byte(sent), []byte(f.APIKey)) != 1 {
+	switch {
+	// A browser page always sends Origin here and learns nothing.
+	case r.Header.Get("Origin") != "":
 		w.WriteHeader(401)
+		return
+	case f.APIKey == "":
+		deny(401, "api_off")
+		return
+	case subtle.ConstantTimeCompare([]byte(sent), []byte(f.APIKey)) != 1:
+		deny(401, "auth")
 		return
 	}
 	lock.Lock()
 	if r.Method == "GET" && r.URL.Path == "/v1/models" {
-		model := cfg.Model
+		data := []map[string]string{}
+		if cfg.Model != "" {
+			data = append(data, map[string]string{"id": cfg.Model, "object": "model"})
+		}
 		lock.Unlock()
+		note(from, kind, "ok", since)
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": []map[string]string{{"id": model, "object": "model"}}})
+		json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data})
 		return
 	}
 	if r.Method != "POST" || (r.URL.Path != "/v1/chat/completions" && r.URL.Path != "/v1/completions") {
@@ -172,19 +198,26 @@ func openAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wake(r.Context())
-	if state != "준비" {
+	why := busyReason()
+	// Waiting is asked for, so that programs are not held without knowing it.
+	if why != "" && why != "no_model" && r.Header.Get("X-Qook-Wait") == "1" {
+		why = waitTurn(r.Context(), "api-"+random()[:8])
+	}
+	if why != "" {
 		lock.Unlock()
-		w.WriteHeader(503)
+		deny(503, why)
 		return
 	}
 	state = "생성 중"
 	event("API 요청")
 	target, secret := endpoint, key
 	lock.Unlock()
+	result := "failed"
 	defer func() {
 		lock.Lock()
 		state, lastUsed = "준비", time.Now()
 		lock.Unlock()
+		note(from, kind, result, since)
 	}()
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
 	if err != nil {
@@ -202,7 +235,9 @@ func openAPI(w http.ResponseWriter, r *http.Request) {
 	defer res.Body.Close()
 	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
 	w.WriteHeader(res.StatusCode)
-	relay(w, res.Body)
+	if relay(w, res.Body) && res.StatusCode == 200 {
+		result = "ok"
+	}
 }
 
 // relay copies a streamed reply as it arrives and reports whether it finished.

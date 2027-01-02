@@ -336,6 +336,37 @@ async function run(origin,pairing){
   assert.doesNotMatch(await out.innerText(),/순위|1위/)
  })
 
+ // A question that finds the engine taken is told why and may wait.
+ await test('a busy engine says why and offers to wait in line',async p=>{
+  await p.evaluate(()=>{const real=window.fetch;window.asked=[];window.fetch=async(url,...rest)=>{
+   if(String(url).startsWith('/api/chat')){asked.push(String(url))
+    if(!String(url).includes('wait='))return new Response(JSON.stringify({error:{code:'busy',message:'다른 요청을 처리하고 있습니다',retryable:true}}),{status:409})}
+   return real(url,...rest)}})
+  await p.fill('#q','바쁠 때 질문');await p.click('#send')
+  await p.getByText('다른 요청을 처리하고 있습니다').waitFor()
+  assert.equal(await p.locator('#q').inputValue(),'바쁠 때 질문','the question was lost')
+  await p.getByRole('button',{name:'순서 기다려 보내기'}).click()
+  await p.waitForFunction(()=>turns.length===1)
+  assert.match(await p.evaluate(()=>asked.at(-1)),/wait=[0-9a-f-]{10,}/)
+  assert.equal(await p.locator('.gate').count(),0)
+ })
+
+ // The key stays hidden until asked, and the check runs on the host.
+ await test('connections hide the key and report a check',async p=>{
+  p.removeAllListeners('dialog');p.on('dialog',d=>d.accept())
+  await p.getByRole('button',{name:'설정',exact:true}).click();await p.locator('[data-tab="links"]').click()
+  await p.locator('#apiOn').check();await p.locator('#keyRow').waitFor({state:'visible'})
+  assert.match(await p.locator('#apiInfo').innerText(),/API key: [0-9a-f]{4}••••/)
+  await p.locator('#keyShow').click()
+  const first=(await p.locator('#apiInfo').innerText()).match(/API key: ([0-9a-f]+)/)[1]
+  await p.locator('#keyNew').click();await p.getByText('새 키를 만들었습니다.').waitFor()
+  assert.notEqual((await p.locator('#apiInfo').innerText()).match(/API key: ([0-9a-f]+)/)[1],first)
+  await p.locator('#linkCheck').click();await p.locator('#linkChecks li').nth(2).waitFor()
+  assert.match(await p.locator('#linkChecks').innerText(),/모델 목록 · /)
+  assert.match(await p.locator('#linkState').innerText(),/모델 미선택|받을 수 있음|사용 중/)
+  assert.doesNotMatch(await p.locator('#linkLog').textContent(),new RegExp(first))
+ })
+
  await browser.close()
  assert.deepEqual(errors,[])
  for(const f of failures)console.log('FAIL '+f)
